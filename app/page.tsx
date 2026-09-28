@@ -535,19 +535,13 @@ export default function Home() {
               </li>
             ))}
           </ul>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              className="h-9 rounded-full bg-lavender px-4 text-[13px] font-semibold text-violet-700 transition-colors hover:bg-violet-100"
-            >
-              로그인
-            </button>
+          <div className="flex items-center md:hidden">
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-label={menuOpen ? "메뉴 닫기" : "메뉴 열기"}
               aria-expanded={menuOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100 md:hidden"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-600 hover:bg-zinc-100"
             >
               {menuOpen ? "✕" : "☰"}
             </button>
