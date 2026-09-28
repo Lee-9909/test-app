@@ -749,6 +749,7 @@ export default function Home() {
                   )}
                 </div>
               )}
+              <p className="mt-6 text-center text-xs text-zinc-400">사진은 선물 종류를 보여주는 예시 이미지이며, 가격은 참고용이에요.</p>
             </div>
           ) : (
             <div className="flex items-center justify-center gap-3 py-4 text-left">
