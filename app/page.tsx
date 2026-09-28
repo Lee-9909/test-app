@@ -29,6 +29,16 @@ const NAV_ITEMS = [
   { label: "상황별 추천", href: "#occasions" },
 ];
 
+// 버튼 문구용 조사 (웃어른에게는 "께")
+const RELATION_PARTICLE: Record<Relation, string> = {
+  친구: "에게",
+  연인: "에게",
+  부모님: "께",
+  형제자매: "에게",
+  직장동료: "에게",
+  선생님: "께",
+};
+
 const MAX_INTERESTS = 3;
 const RESULT_COUNT = 7;
 const INITIAL_OTHERS = 3;
@@ -694,7 +704,7 @@ export default function Home() {
                   type="submit"
                   className="h-13 w-full rounded-full bg-violet-600 text-base font-semibold text-white transition-colors hover:bg-violet-700"
                 >
-                  나에게 맞는 선물 찾기
+                  {conditions.relation ? `${conditions.relation}${RELATION_PARTICLE[conditions.relation]} 맞는 선물 찾기` : "나에게 맞는 선물 찾기"}
                 </button>
                 <div className="mt-3 text-center">
                   <button
