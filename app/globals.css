@@ -1,18 +1,22 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fafaf9;
-  --foreground: #18181b;
+  --background: #fafaf8;
+  --foreground: #222222;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-ink: #222222;
+  --color-cream: #fffbf5;
+  --color-lavender: #f6f1ff;
+  --color-peach: #ffd9c7;
   --font-sans: var(--font-geist-sans), "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --font-mono: var(--font-geist-mono);
-  --shadow-card: 0 1px 2px rgb(24 24 27 / 0.04);
-  --shadow-card-hover: 0 6px 16px rgb(24 24 27 / 0.06);
-  --shadow-panel: 0 1px 2px rgb(24 24 27 / 0.04), 0 12px 32px rgb(91 33 182 / 0.06);
+  --shadow-card: 0 1px 2px rgb(34 34 34 / 0.03), 0 4px 16px rgb(34 34 34 / 0.04);
+  --shadow-card-hover: 0 2px 4px rgb(34 34 34 / 0.04), 0 12px 28px rgb(91 33 182 / 0.08);
+  --shadow-panel: 0 1px 2px rgb(34 34 34 / 0.03), 0 16px 40px rgb(91 33 182 / 0.07);
 }
 
 html {
@@ -20,7 +24,7 @@ html {
 }
 
 section[id] {
-  scroll-margin-top: 70px;
+  scroll-margin-top: 72px;
 }
 
 body {
