@@ -21,7 +21,6 @@ const NAV_ITEMS = [
   { label: "선물 추천", href: "#recommend" },
   { label: "상황별 추천", href: "#occasions" },
   { label: "인기 선물", href: "#popular" },
-  { label: "서비스 소개", href: "#about" },
 ];
 
 const MAX_INTERESTS = 3;
@@ -51,8 +50,6 @@ type IconName =
   | "house"
   | "cap"
   | "tree"
-  | "target"
-  | "wallet"
   | "check"
   | "arrow";
 
@@ -63,12 +60,6 @@ const OCCASION_CARDS: { occasion: Occasion; icon: IconName; text: string }[] = [
   { occasion: "집들이", icon: "house", text: "새로운 공간을 채워줄 실용템" },
   { occasion: "졸업", icon: "cap", text: "새 출발을 응원하는 선물" },
   { occasion: "크리스마스", icon: "tree", text: "연말을 따뜻하게 만드는 선물" },
-];
-
-const REASONS: { icon: IconName; title: string; text: string }[] = [
-  { icon: "target", title: "조건에 맞춘 추천", text: "나이, 관계, 관심사까지 고려해 추천합니다." },
-  { icon: "wallet", title: "예산 걱정 없이", text: "원하는 가격대 안에서 선물을 찾을 수 있습니다." },
-  { icon: "check", title: "선택은 더 간단하게", text: "수많은 상품을 직접 비교하지 않아도 됩니다." },
 ];
 
 const STEPS = [
@@ -106,19 +97,6 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   tree: <path d="m12 3 5 6.5h-3l4.5 6.5h-13L10 9.5H7L12 3ZM12 16v5" />,
-  target: (
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <circle cx="12" cy="12" r="4.5" />
-      <circle cx="12" cy="12" r="0.8" fill="currentColor" />
-    </>
-  ),
-  wallet: (
-    <>
-      <path d="M4 7.5h14a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7.5Z" />
-      <path d="M4 7.5V7a2 2 0 0 1 2-2h9.5M16 14h.01" />
-    </>
-  ),
   check: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -780,22 +758,6 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Why GiftFinder */}
-        <section id="about" className={`${CONTAINER} pt-32 md:pt-40`}>
-          <SectionHeading eyebrow="서비스 소개" title="GiftFinder가 좋은 이유" />
-          <div className="grid gap-5 md:grid-cols-3">
-            {REASONS.map((reason) => (
-              <div key={reason.title} className="rounded-3xl border border-zinc-200/80 bg-white p-8 shadow-card">
-                <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-600 text-white">
-                  <Icon name={reason.icon} />
-                </span>
-                <h3 className="mt-6 text-xl font-semibold text-ink">{reason.title}</h3>
-                <p className="mt-2 text-[15px] leading-7 text-zinc-500">{reason.text}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
         {/* Popular */}
         <section id="popular" className={`${CONTAINER} pt-32 md:pt-40`}>
           <SectionHeading eyebrow="인기 선물" title="요즘 많이 찾는 선물" />
@@ -817,7 +779,7 @@ export default function Home() {
         </section>
 
         {/* How to use */}
-        <section className={`${CONTAINER} py-32 md:py-40`}>
+        <section id="how" className={`${CONTAINER} py-32 md:py-40`}>
           <div className="rounded-[28px] bg-[linear-gradient(135deg,#f6f1ff_0%,#fffbf5_100%)] px-6 py-14 sm:px-12">
             <SectionHeading center eyebrow="사용 방법" title="GiftFinder는 이렇게 사용해요" />
             <ol className="relative grid gap-10 md:grid-cols-3 md:gap-6">
@@ -859,7 +821,7 @@ export default function Home() {
           <ul className="flex flex-wrap gap-x-7 gap-y-3 text-sm text-zinc-500">
             {["서비스 소개", "이용약관", "개인정보처리방침", "문의하기"].map((label) => (
               <li key={label}>
-                <a href={label === "서비스 소개" ? "#about" : "#"} className="transition-colors hover:text-ink">
+                <a href={label === "서비스 소개" ? "#how" : "#"} className="transition-colors hover:text-ink">
                   {label}
                 </a>
               </li>
