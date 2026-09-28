@@ -1,18 +1,24 @@
 "use client";
 
+import Image from "next/image";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import {
   AGES,
   BUDGETS,
   INTERESTS,
+  INTEREST_EMOJI,
   OCCASIONS,
+  OCCASION_EMOJI,
   POPULAR_GIFTS,
   RELATIONS,
+  RELATION_EMOJI,
   formatPrice,
   recommendGifts,
   type Conditions,
+  type Gift,
   type Interest,
   type Occasion,
+  type Product,
   type Recommendation,
   type Relation,
 } from "./data/gifts";
@@ -35,23 +41,23 @@ const EMPTY_CONDITIONS: Conditions = {
   occasion: null,
 };
 
-const QUICK_RELATIONS: { label: string; value: Relation }[] = [
-  { label: "연인", value: "연인" },
-  { label: "친구", value: "친구" },
-  { label: "부모님", value: "부모님" },
-  { label: "직장동료", value: "직장동료" },
-  { label: "가족", value: "형제자매" },
+const QUICK_RELATIONS: { label: string; value: Relation; emoji: string }[] = [
+  { label: "연인", value: "연인", emoji: "💕" },
+  { label: "친구", value: "친구", emoji: "🤝" },
+  { label: "부모님", value: "부모님", emoji: "🌷" },
+  { label: "직장동료", value: "직장동료", emoji: "💼" },
+  { label: "가족", value: "형제자매", emoji: "🏡" },
 ];
 
-type IconName = "cake" | "heart" | "letter" | "house" | "cap" | "tree" | "check" | "arrow" | "gift";
+type IconName = "check" | "arrow" | "gift";
 
-const OCCASION_CARDS: { occasion: Occasion; icon: IconName; text: string }[] = [
-  { occasion: "생일", icon: "cake", text: "특별한 하루를 위해" },
-  { occasion: "기념일", icon: "heart", text: "함께한 시간을 담아" },
-  { occasion: "감사", icon: "letter", text: "부담 없이 마음 전하기" },
-  { occasion: "집들이", icon: "house", text: "새 공간을 채우는 선물" },
-  { occasion: "졸업", icon: "cap", text: "새 출발을 응원하며" },
-  { occasion: "크리스마스", icon: "tree", text: "따뜻한 연말을 위해" },
+const OCCASION_CARDS: { occasion: Occasion; text: string }[] = [
+  { occasion: "생일", text: "특별한 하루를 위해" },
+  { occasion: "기념일", text: "함께한 시간을 담아" },
+  { occasion: "감사", text: "부담 없이 마음 전하기" },
+  { occasion: "집들이", text: "새 공간을 채우는 선물" },
+  { occasion: "졸업", text: "새 출발을 응원하며" },
+  { occasion: "크리스마스", text: "따뜻한 연말을 위해" },
 ];
 
 const STEPS = [
@@ -66,29 +72,11 @@ function scrollToId(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+function formatWonExact(value: number) {
+  return `${value.toLocaleString("ko-KR")}원`;
+}
+
 const ICON_PATHS: Record<IconName, ReactNode> = {
-  cake: (
-    <>
-      <path d="M4 20h16M5 20v-6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v6" />
-      <path d="M5 15.5c1.4 1 2.8 1 4.2 0s2.8-1 4.2 0 2.8 1 4.2 0" />
-      <path d="M12 12V8.5M12 6.5a1 1 0 0 0 1-1c0-.8-1-2-1-2s-1 1.2-1 2a1 1 0 0 0 1 1Z" />
-    </>
-  ),
-  heart: <path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z" />,
-  letter: (
-    <>
-      <rect x="3.5" y="5.5" width="17" height="13" rx="2" />
-      <path d="m4 7 8 6 8-6" />
-    </>
-  ),
-  house: <path d="M4 11 12 4l8 7M6 9.5V20h12V9.5M10 20v-5h4v5" />,
-  cap: (
-    <>
-      <path d="m2.5 9 9.5-5 9.5 5-9.5 5-9.5-5Z" />
-      <path d="M6.5 11.5v4.5c3 2 8 2 11 0v-4.5M21.5 9v5" />
-    </>
-  ),
-  tree: <path d="m12 3 5 6.5h-3l4.5 6.5h-13L10 9.5H7L12 3ZM12 16v5" />,
   check: (
     <>
       <circle cx="12" cy="12" r="8.5" />
@@ -138,9 +126,10 @@ type PillProps = {
   selected: boolean;
   onClick: () => void;
   size?: "md" | "sm";
+  emoji?: string;
 };
 
-function Pill({ label, selected, onClick, size = "md" }: PillProps) {
+function Pill({ label, selected, onClick, size = "md", emoji }: PillProps) {
   return (
     <button
       type="button"
@@ -154,8 +143,52 @@ function Pill({ label, selected, onClick, size = "md" }: PillProps) {
           : "border-zinc-200 bg-white text-ink hover:border-violet-300 hover:bg-lavender"
       }`}
     >
+      {emoji && (
+        <span aria-hidden className="mr-1.5">
+          {emoji}
+        </span>
+      )}
       {label}
     </button>
+  );
+}
+
+function GiftPhoto({ gift, className, sizes }: { gift: Gift; className: string; sizes: string }) {
+  return (
+    <div className={`relative overflow-hidden bg-lavender ${className}`}>
+      <Image src={gift.image} alt={gift.name} fill sizes={sizes} className="object-cover" />
+    </div>
+  );
+}
+
+function ProductName({ product, size = "md" }: { product: Product; size?: "lg" | "md" }) {
+  return (
+    <div>
+      <p className="text-xs font-medium text-zinc-400">{product.brand}</p>
+      <h3 className={`font-bold leading-snug tracking-tight text-ink ${size === "lg" ? "text-[22px]" : "text-[17px]"}`}>
+        {product.model}
+      </h3>
+    </div>
+  );
+}
+
+function ProductOptions({ products }: { products: Product[] }) {
+  if (products.length === 0) return null;
+  return (
+    <div>
+      <p className="mb-2 text-[13px] font-semibold text-ink">비슷한 선택지</p>
+      <ul className="divide-y divide-zinc-100 rounded-xl border border-zinc-100 bg-white">
+        {products.map((product) => (
+          <li key={product.model} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
+            <span className="min-w-0 truncate">
+              <span className="text-zinc-400">{product.brand}</span>{" "}
+              <span className="font-medium text-ink">{product.model}</span>
+            </span>
+            <span className="shrink-0 text-[13px] font-semibold text-violet-700">{formatWonExact(product.price)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -211,6 +244,13 @@ function HeroIllustration() {
         </div>
       </div>
 
+      <span className="absolute left-[8%] top-[20%] flex h-11 w-11 -rotate-12 items-center justify-center rounded-2xl bg-white text-xl shadow-card">
+        💝
+      </span>
+      <span className="absolute left-[4%] bottom-[30%] flex h-9 w-9 rotate-6 items-center justify-center rounded-xl bg-white text-base shadow-card">
+        ✨
+      </span>
+
       {/* Match chip */}
       <div className="absolute bottom-[8%] right-[8%] flex items-center gap-1.5 rounded-full border border-zinc-100 bg-white py-1.5 pl-1.5 pr-3 shadow-card">
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-violet-600 text-white">
@@ -243,10 +283,13 @@ function InterestTags({ item }: { item: Recommendation }) {
 
 function GiftDetail({ item }: { item: Recommendation }) {
   return (
-    <div className="rounded-2xl bg-cream p-4 text-sm leading-6 text-zinc-600">
-      <p className="mb-0.5 font-semibold text-ink">고르는 팁</p>
-      <p>{item.gift.detail}</p>
-      <p className="mt-1.5 text-xs text-zinc-400">추천 연령: {item.gift.ages.join(", ")}</p>
+    <div className="space-y-4 rounded-2xl bg-cream p-4">
+      <ProductOptions products={item.products.slice(1)} />
+      <div className="text-sm leading-6 text-zinc-600">
+        <p className="mb-0.5 font-semibold text-ink">💡 고르는 팁</p>
+        <p>{item.gift.detail}</p>
+        <p className="mt-1.5 text-xs text-zinc-400">추천 연령: {item.gift.ages.join(", ")}</p>
+      </div>
     </div>
   );
 }
@@ -263,30 +306,46 @@ function BestMatchCard({
   onShowOthers: () => void;
 }) {
   const { gift, reason } = item;
+  const main = item.products[0];
   return (
-    <article className="grid gap-6 rounded-[22px] border border-violet-200 bg-white p-6 shadow-panel sm:p-8 md:grid-cols-[1fr_1.5fr]">
+    <article className="grid gap-6 rounded-[22px] border border-violet-200 bg-white p-5 shadow-panel sm:p-7 md:grid-cols-[1fr_1.3fr]">
       <div>
-        <span className="inline-flex h-6 items-center rounded-full bg-violet-600 px-2.5 text-[10px] font-bold tracking-wider text-white">
-          BEST MATCH
-        </span>
-        <h3 className="mt-4 text-2xl font-bold tracking-tight text-ink">{gift.name}</h3>
-        <p className="mt-1.5 text-lg font-semibold text-violet-700">{formatPrice(gift)}</p>
-        <p className="mt-0.5 text-sm text-zinc-400">{gift.category}</p>
+        <div className="relative">
+          <GiftPhoto gift={gift} sizes="(min-width: 768px) 440px, 100vw" className="aspect-[4/3] rounded-2xl" />
+          <span className="absolute left-3 top-3 inline-flex h-6 items-center rounded-full bg-violet-600 px-2.5 text-[10px] font-bold tracking-wider text-white">
+            🏆 BEST MATCH
+          </span>
+        </div>
+        <div className="mt-4">
+          {main ? <ProductName product={main} size="lg" /> : <h3 className="text-[22px] font-bold text-ink">{gift.name}</h3>}
+          <p className="mt-1 text-sm text-zinc-500">
+            {gift.name} · {gift.category}
+          </p>
+          <p className="mt-2 text-lg font-bold text-violet-700">
+            {main ? formatWonExact(main.price) : formatPrice(gift)}
+            <span className="ml-1.5 text-xs font-normal text-zinc-400">참고가</span>
+          </p>
+        </div>
       </div>
       <div className="flex flex-col">
         <div className="rounded-2xl bg-lavender p-5">
-          <p className="mb-1.5 text-[13px] font-semibold text-violet-700">추천 이유</p>
+          <p className="mb-1.5 text-[13px] font-semibold text-violet-700">✨ 추천 이유</p>
           <p className="text-[15px] leading-7 text-ink">{reason}</p>
         </div>
         <div className="mt-4">
           <InterestTags item={item} />
         </div>
+        <div className="mt-5">
+          <ProductOptions products={item.products.slice(1)} />
+        </div>
         {open && (
-          <div className="mt-4">
-            <GiftDetail item={item} />
+          <div className="mt-4 rounded-2xl bg-cream p-4 text-sm leading-6 text-zinc-600">
+            <p className="mb-0.5 font-semibold text-ink">💡 고르는 팁</p>
+            <p>{gift.detail}</p>
+            <p className="mt-1.5 text-xs text-zinc-400">추천 연령: {gift.ages.join(", ")}</p>
           </div>
         )}
-        <div className="mt-5 flex flex-col gap-2 sm:flex-row">
+        <div className="mt-auto flex flex-col gap-2 pt-5 sm:flex-row">
           <button
             type="button"
             onClick={onToggle}
@@ -320,31 +379,41 @@ function RecommendationCard({
   onToggle: () => void;
 }) {
   const { gift, reason } = item;
+  const main = item.products[0];
   return (
-    <article className="flex flex-col rounded-[20px] border border-zinc-200/80 bg-white p-5 shadow-card transition hover:-translate-y-1 hover:shadow-card-hover">
-      <div className="flex items-center justify-between text-xs">
-        <span className="font-semibold text-violet-600">추천 {rank}</span>
-        <span className="text-zinc-400">{gift.category}</span>
+    <article className="flex flex-col overflow-hidden rounded-[20px] border border-zinc-200/80 bg-white shadow-card transition hover:-translate-y-1 hover:shadow-card-hover">
+      <div className="relative">
+        <GiftPhoto gift={gift} sizes="(min-width: 768px) 360px, 100vw" className="aspect-[16/10]" />
+        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-violet-700">
+          추천 {rank}
+        </span>
       </div>
-      <h3 className="mt-2 text-lg font-semibold text-ink">{gift.name}</h3>
-      <p className="mt-0.5 text-sm font-semibold text-violet-700">{formatPrice(gift)}</p>
-      <p className="mt-3 flex-1 text-sm leading-6 text-zinc-600">{reason}</p>
-      <div className="mt-4">
-        <InterestTags item={item} />
-      </div>
-      {open && (
+      <div className="flex flex-1 flex-col p-5">
+        {main ? <ProductName product={main} /> : <h3 className="text-[17px] font-bold text-ink">{gift.name}</h3>}
+        <p className="mt-0.5 text-xs text-zinc-400">
+          {gift.name} · {gift.category}
+        </p>
+        <p className="mt-2 text-[15px] font-bold text-violet-700">
+          {main ? formatWonExact(main.price) : formatPrice(gift)}
+        </p>
+        <p className="mt-3 line-clamp-3 flex-1 text-sm leading-6 text-zinc-600">{reason}</p>
         <div className="mt-4">
-          <GiftDetail item={item} />
+          <InterestTags item={item} />
         </div>
-      )}
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="mt-4 h-10 w-full rounded-full border border-zinc-200 text-sm font-semibold text-ink transition-colors hover:border-violet-300 hover:bg-lavender"
-      >
-        {open ? "접기" : "자세히 보기"}
-      </button>
+        {open && (
+          <div className="mt-4">
+            <GiftDetail item={item} />
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          className="mt-4 h-10 w-full rounded-full border border-zinc-200 text-sm font-semibold text-ink transition-colors hover:border-violet-300 hover:bg-lavender"
+        >
+          {open ? "접기" : "자세히 보기"}
+        </button>
+      </div>
     </article>
   );
 }
@@ -535,6 +604,7 @@ export default function Home() {
                   <Pill
                     key={item.label}
                     label={item.label}
+                    emoji={item.emoji}
                     selected={conditions.relation === item.value}
                     onClick={() => applyRelation(item.value)}
                   />
@@ -548,6 +618,7 @@ export default function Home() {
                   key={interest}
                   size="sm"
                   label={interest}
+                  emoji={INTEREST_EMOJI[interest]}
                   selected={conditions.interests.includes(interest)}
                   onClick={() => pickInterest(interest)}
                 />
@@ -574,6 +645,7 @@ export default function Home() {
                   <Pill
                     key={relation}
                     label={relation}
+                    emoji={RELATION_EMOJI[relation]}
                     selected={conditions.relation === relation}
                     onClick={() => update("relation", relation)}
                   />
@@ -584,6 +656,7 @@ export default function Home() {
                   <Pill
                     key={interest}
                     label={interest}
+                    emoji={INTEREST_EMOJI[interest]}
                     selected={conditions.interests.includes(interest)}
                     onClick={() => toggleInterest(interest)}
                   />
@@ -604,6 +677,7 @@ export default function Home() {
                   <Pill
                     key={occasion}
                     label={occasion}
+                    emoji={OCCASION_EMOJI[occasion]}
                     selected={conditions.occasion === occasion}
                     onClick={() => update("occasion", occasion)}
                   />
@@ -640,7 +714,7 @@ export default function Home() {
         <section id="results" className={`${CONTAINER} pt-12`}>
           {best && submitted ? (
             <div className="rounded-3xl bg-lavender/60 p-4 sm:p-8">
-              <SectionTitle title="추천 결과">
+              <SectionTitle title="🎁 추천 결과">
                 <p className="hidden text-[13px] text-zinc-500 sm:block">{submittedSummary.join(" · ")}</p>
               </SectionTitle>
               <BestMatchCard
@@ -691,19 +765,28 @@ export default function Home() {
 
         {/* Popular */}
         <section id="popular" className={`${CONTAINER} pt-20 md:pt-28`}>
-          <SectionTitle title="인기 선물" />
+          <SectionTitle title="🔥 인기 선물" />
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {POPULAR_GIFTS.map((gift, index) => (
               <article
                 key={gift.id}
-                className="rounded-[18px] border border-zinc-200/80 bg-white p-4 shadow-card transition hover:-translate-y-1 hover:shadow-card-hover sm:p-5"
+                className="overflow-hidden rounded-[18px] border border-zinc-200/80 bg-white shadow-card transition hover:-translate-y-1 hover:shadow-card-hover"
               >
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-violet-600">{index + 1}</span>
-                  <span className="text-zinc-400">{gift.category}</span>
+                <div className="relative">
+                  <GiftPhoto gift={gift} sizes="(min-width: 1024px) 270px, 50vw" className="aspect-square" />
+                  <span className="absolute left-2.5 top-2.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-white/90 px-1.5 text-[11px] font-bold text-violet-700">
+                    {index + 1}
+                  </span>
                 </div>
-                <h3 className="mt-2 text-base font-semibold text-ink sm:text-lg">{gift.name}</h3>
-                <p className="mt-0.5 text-[13px] font-medium text-violet-700 sm:text-sm">{formatPrice(gift)}</p>
+                <div className="p-4">
+                  <p className="text-xs text-zinc-400">
+                    {gift.products[0]?.brand ?? gift.category} · {gift.name}
+                  </p>
+                  <h3 className="mt-0.5 truncate text-[15px] font-semibold text-ink sm:text-base">
+                    {gift.products[0]?.model ?? gift.name}
+                  </h3>
+                  <p className="mt-1 text-[13px] font-medium text-violet-700 sm:text-sm">{formatPrice(gift)}</p>
+                </div>
               </article>
             ))}
           </div>
@@ -711,7 +794,7 @@ export default function Home() {
 
         {/* Occasions */}
         <section id="occasions" className={`${CONTAINER} pt-20 md:pt-28`}>
-          <SectionTitle title="상황별 추천" />
+          <SectionTitle title="🎉 상황별 추천" />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {OCCASION_CARDS.map((card) => {
               const selected = conditions.occasion === card.occasion;
@@ -726,7 +809,7 @@ export default function Home() {
                   }`}
                 >
                   <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-lavender text-violet-600">
-                    <Icon name={card.icon} />
+                    <span aria-hidden className="text-lg">{OCCASION_EMOJI[card.occasion]}</span>
                   </span>
                   <span className="min-w-0">
                     <span className="block text-sm font-semibold text-ink">{card.occasion}</span>

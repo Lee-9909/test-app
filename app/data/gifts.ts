@@ -49,9 +49,35 @@ export type Gift = {
   reason: string;
   detail: string;
   popularity: number;
+  image: string;
+  products: Product[];
 };
 
-export const GIFTS: Gift[] = [
+export type Product = {
+  brand: string;
+  model: string;
+  price: number;
+};
+
+export const RELATION_EMOJI: Record<Relation, string> = {
+  친구: "🤝",
+  연인: "💕",
+  부모님: "🌷",
+  형제자매: "👫",
+  직장동료: "💼",
+  선생님: "🍎",
+};
+
+export const OCCASION_EMOJI: Record<Occasion, string> = {
+  생일: "🎂",
+  기념일: "💝",
+  감사: "💌",
+  졸업: "🎓",
+  집들이: "🏠",
+  크리스마스: "🎄",
+};
+
+const BASE_GIFTS: Omit<Gift, "image" | "products">[] = [
   {
     id: "earbuds",
     name: "무선 이어폰",
@@ -294,6 +320,96 @@ export const GIFTS: Gift[] = [
   },
 ];
 
+// 실제 판매 중인 대표 제품 예시 (가격은 참고용 샘플 값)
+const PRODUCTS: Record<string, Product[]> = {
+  earbuds: [
+    { brand: "Apple", model: "에어팟 4", price: 199000 },
+    { brand: "삼성", model: "갤럭시 버즈3", price: 219000 },
+    { brand: "소니", model: "WF-C700N", price: 139000 },
+  ],
+  perfume: [
+    { brand: "조 말론 런던", model: "우드 세이지 앤 씨 솔트 코롱 30ml", price: 120000 },
+    { brand: "딥티크", model: "도손 오 드 뚜왈렛 50ml", price: 175000 },
+    { brand: "논픽션", model: "젠틀 나잇 오 드 퍼퓸 30ml", price: 89000 },
+  ],
+  tumbler: [
+    { brand: "스탠리", model: "퀜처 H2.0 텀블러 887ml", price: 49000 },
+    { brand: "써모스", model: "진공 단열 텀블러 500ml", price: 32000 },
+    { brand: "락앤락", model: "메트로 머그 475ml", price: 22000 },
+  ],
+  sneakers: [
+    { brand: "나이키", model: "에어 포스 1 '07", price: 139000 },
+    { brand: "뉴발란스", model: "530", price: 119000 },
+    { brand: "아디다스", model: "삼바 OG", price: 139000 },
+  ],
+  book: [
+    { brand: "김호연", model: "불편한 편의점", price: 14000 },
+    { brand: "요한 하리", model: "도둑맞은 집중력", price: 18800 },
+    { brand: "김난도 외", model: "트렌드 코리아 2026", price: 20000 },
+  ],
+  speaker: [
+    { brand: "JBL", model: "FLIP 6", price: 149000 },
+    { brand: "소니", model: "SRS-XB100", price: 69000 },
+    { brand: "JBL", model: "GO 4", price: 55000 },
+  ],
+  diffuser: [
+    { brand: "코코도르", model: "시그니처 디퓨저 200ml", price: 22000 },
+    { brand: "양키캔들", model: "자 캔들 미디엄", price: 39000 },
+    { brand: "탬버린즈", model: "퍼퓸 디퓨저", price: 59000 },
+  ],
+  keyboard: [
+    { brand: "로지텍", model: "MX Keys S", price: 149000 },
+    { brand: "키크론", model: "K2 무선 기계식 키보드", price: 109000 },
+    { brand: "로지텍", model: "POP Keys", price: 99000 },
+  ],
+  coffee: [
+    { brand: "하리오", model: "V60 드립 스타터 세트", price: 35000 },
+    { brand: "칼리타", model: "웨이브 드리퍼 세트", price: 45000 },
+    { brand: "보덤", model: "샤모르 프렌치프레스 1L", price: 55000 },
+  ],
+  "game-card": [
+    { brand: "닌텐도", model: "eShop 선불 카드 5만원권", price: 50000 },
+    { brand: "소니", model: "플레이스테이션 스토어 기프트 카드", price: 30000 },
+    { brand: "스팀", model: "기프트 카드 (디지털 코드)", price: 50000 },
+  ],
+  massager: [
+    { brand: "브레오", model: "iNeck 목 마사지기", price: 159000 },
+    { brand: "풀리오", model: "넥앤숄더 마사지기", price: 139000 },
+    { brand: "휴테크", model: "무선 어깨 안마기", price: 99000 },
+  ],
+  wallet: [
+    { brand: "폴로 랄프 로렌", model: "레더 카드 케이스", price: 99000 },
+    { brand: "닥스", model: "소가죽 카드지갑", price: 89000 },
+    { brand: "질스튜어트 뉴욕", model: "카드 홀더", price: 69000 },
+  ],
+  cosmetics: [
+    { brand: "록시땅", model: "시어 버터 핸드크림 30ml", price: 18000 },
+    { brand: "이솝", model: "레저렉션 아로마틱 핸드 밤 75ml", price: 43000 },
+    { brand: "탬버린즈", model: "퍼퓸 핸드크림 30ml", price: 29000 },
+  ],
+  "travel-pouch": [
+    { brand: "무인양품", model: "트래블 파우치 세트", price: 29000 },
+    { brand: "샘소나이트", model: "트래블 오거나이저 파우치", price: 45000 },
+    { brand: "이케아", model: "스타크비크 여행용 파우치", price: 15000 },
+  ],
+  cookware: [
+    { brand: "테팔", model: "인덕션 티타늄 프라이팬 28cm", price: 59000 },
+    { brand: "해피콜", model: "IH 다이아몬드 프라이팬 28cm", price: 69000 },
+    { brand: "휘슬러", model: "아다만트 프라이팬 28cm", price: 139000 },
+  ],
+  smartwatch: [
+    { brand: "Apple", model: "애플워치 SE", price: 329000 },
+    { brand: "삼성", model: "갤럭시 워치7", price: 329000 },
+    { brand: "가민", model: "포러너 165", price: 399000 },
+  ],
+};
+
+export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => ({
+  ...gift,
+  image: `/images/gifts/${gift.id}.jpg`,
+  products: PRODUCTS[gift.id] ?? [],
+}));
+
 export type Conditions = {
   age: Age | null;
   relation: Relation | null;
@@ -307,6 +423,8 @@ export type Recommendation = {
   score: number;
   reason: string;
   matchedInterests: Interest[];
+  /** 예산 안에 드는 제품이 앞에 오도록 정렬된 제품 목록 */
+  products: Product[];
 };
 
 export function formatWon(value: number): string {
@@ -358,7 +476,15 @@ export function recommendGifts(conditions: Conditions, count = 6): Recommendatio
     }
     parts.push(gift.reason);
 
-    return { gift, score, reason: parts.join(" "), matchedInterests };
+    const products = budget
+      ? [...gift.products].sort(
+          (a, b) =>
+            Number(b.price >= budget.min && b.price <= budget.max) -
+            Number(a.price >= budget.min && a.price <= budget.max),
+        )
+      : gift.products;
+
+    return { gift, score, reason: parts.join(" "), matchedInterests, products };
   });
 
   return scored.sort((a, b) => b.score - a.score).slice(0, count);
