@@ -366,7 +366,7 @@ export function recommendGifts(conditions: Conditions, count = 6): Recommendatio
 
 export const POPULAR_GIFTS: Gift[] = [...GIFTS]
   .sort((a, b) => b.popularity - a.popularity)
-  .slice(0, 4);
+  .slice(0, 3);
 
 export type Situation = {
   title: string;
