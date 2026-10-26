@@ -1,22 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --background: #fafaf8;
-  --foreground: #222222;
+  --background: #fff9f5;
+  --foreground: #2b2928;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --color-ink: #222222;
-  --color-cream: #fffbf5;
-  --color-lavender: #f6f1ff;
-  --color-peach: #ffd9c7;
+  --color-ink: #2b2928;
+  --color-sub: #77716e;
+  --color-line: #eee6e1;
+  --color-cream: #fff9f5;
+  --color-coral: #ff6b6b;
+  --color-coral-hover: #f25555;
+  --color-blush: #fff0ed;
+  --color-apricot: #ffb36b;
   --font-sans: var(--font-geist-sans), "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", sans-serif;
   --font-mono: var(--font-geist-mono);
-  --shadow-card: 0 1px 2px rgb(34 34 34 / 0.03), 0 4px 16px rgb(34 34 34 / 0.04);
-  --shadow-card-hover: 0 2px 4px rgb(34 34 34 / 0.04), 0 12px 28px rgb(91 33 182 / 0.08);
-  --shadow-panel: 0 1px 2px rgb(34 34 34 / 0.03), 0 16px 40px rgb(91 33 182 / 0.07);
+  --shadow-card: 0 1px 2px rgb(43 41 40 / 0.03), 0 4px 16px rgb(43 41 40 / 0.04);
+  --shadow-card-hover: 0 2px 4px rgb(43 41 40 / 0.04), 0 12px 28px rgb(255 107 107 / 0.08);
+  --shadow-panel: 0 1px 2px rgb(43 41 40 / 0.03), 0 16px 40px rgb(255 107 107 / 0.06);
 }
 
 html {
