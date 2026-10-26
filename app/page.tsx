@@ -52,7 +52,7 @@ const EMPTY_CONDITIONS: Conditions = {
 };
 
 const QUICK_RELATIONS: { label: string; value: Relation; emoji: string }[] = [
-  { label: "연인", value: "연인", emoji: "💕" },
+  { label: "연인", value: "연인", emoji: "💖" },
   { label: "친구", value: "친구", emoji: "🤝" },
   { label: "부모님", value: "부모님", emoji: "🌷" },
   { label: "직장동료", value: "직장동료", emoji: "💼" },
@@ -213,6 +213,19 @@ function Question({ title, hint, children }: { title: string; hint?: string; chi
         {hint && <span className="text-xs text-zinc-400">{hint}</span>}
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>
+    </div>
+  );
+}
+
+function QuickGroup({ title, description, children }: { title: string; description: string; children: ReactNode }) {
+  const labelId = useId();
+  return (
+    <div role="group" aria-labelledby={labelId} className="py-6 sm:py-7">
+      <h2 id={labelId} className="text-lg font-bold tracking-tight text-ink sm:text-[19px]">
+        {title}
+      </h2>
+      <p className="mt-1 text-[13px] text-zinc-400 sm:text-sm">{description}</p>
+      <div className="mt-4 flex flex-wrap gap-2.5">{children}</div>
     </div>
   );
 }
@@ -600,34 +613,29 @@ export default function Home() {
 
         {/* Quick start */}
         <section className={`${CONTAINER} relative z-10 -mt-12`}>
-          <div className="rounded-[20px] border border-zinc-200/80 bg-white p-5 shadow-panel sm:px-7">
-            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <h2 className="text-base font-bold text-ink">누구를 위한 선물인가요?</h2>
-              <div className="flex flex-wrap gap-2">
-                {QUICK_RELATIONS.map((item) => (
-                  <Pill
-                    key={item.label}
-                    label={item.label}
-                    emoji={item.emoji}
-                    selected={conditions.relation === item.value}
-                    onClick={() => applyRelation(item.value)}
-                  />
-                ))}
-              </div>
-            </div>
-            <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-zinc-100 pt-4">
-              <span className="mr-1.5 text-[13px] text-zinc-400">관심사로 찾아보기</span>
+          <div className="mx-auto max-w-[1080px] divide-y divide-zinc-100 rounded-[20px] border border-zinc-200/80 bg-white px-5 shadow-panel sm:px-8">
+            <QuickGroup title="누구를 위한 선물인가요?" description="가장 가까운 관계를 선택해주세요.">
+              {QUICK_RELATIONS.map((item) => (
+                <Pill
+                  key={item.label}
+                  label={item.label}
+                  emoji={item.emoji}
+                  selected={conditions.relation === item.value}
+                  onClick={() => applyRelation(item.value)}
+                />
+              ))}
+            </QuickGroup>
+            <QuickGroup title="어떤 것에 관심이 있나요?" description={`최대 ${MAX_INTERESTS}개까지 선택할 수 있어요.`}>
               {INTERESTS.map((interest) => (
                 <Pill
                   key={interest}
-                  size="sm"
                   label={interest}
                   emoji={INTEREST_EMOJI[interest]}
                   selected={conditions.interests.includes(interest)}
                   onClick={() => pickInterest(interest)}
                 />
               ))}
-            </div>
+            </QuickGroup>
           </div>
         </section>
 
