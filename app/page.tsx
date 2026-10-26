@@ -230,6 +230,17 @@ function QuickGroup({ title, description, children }: { title: string; descripti
   );
 }
 
+const FOOTER_LINK = "text-[13px] text-sub transition-colors hover:text-ink";
+
+function FooterColumn({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div>
+      <h2 className="text-[13px] font-semibold text-ink">{title}</h2>
+      <ul className="mt-3 space-y-2.5">{children}</ul>
+    </div>
+  );
+}
+
 function SectionTitle({ title, center = false, children }: { title: string; center?: boolean; children?: ReactNode }) {
   return (
     <div className={`mb-7 flex items-end gap-4 ${center ? "justify-center text-center" : "justify-between"}`}>
@@ -868,23 +879,63 @@ export default function Home() {
       </main>
 
       {/* Footer */}
-      <footer className="border-t border-line bg-white py-8">
-        <div className={`${CONTAINER} flex flex-col gap-5 md:flex-row md:items-center md:justify-between`}>
-          <div>
+      <footer className="border-t border-line bg-white">
+        <div className={`${CONTAINER} grid gap-10 py-12 sm:grid-cols-2 lg:grid-cols-[1.6fr_1fr_1fr_1fr]`}>
+          <div className="sm:col-span-2 lg:col-span-1">
             <Logo />
-            <p className="mt-2 text-[13px] text-sub">고민되는 선물을 더 쉽게 찾는 방법</p>
+            <p className="mt-3 max-w-[300px] text-[13px] leading-6 text-sub">
+              나이, 관계, 관심사, 예산, 목적만 고르면 어울리는 선물을 추천해드려요. 고민되는 선물을 더 쉽게 찾는 방법, GiftFinder.
+            </p>
+            <button
+              type="button"
+              onClick={() => scrollToId("recommend")}
+              className="mt-5 inline-flex h-10 items-center gap-1.5 rounded-full bg-coral px-5 text-[13px] font-semibold text-white transition-colors hover:bg-coral-hover"
+            >
+              선물 추천받기
+              <Icon name="arrow" className="h-3.5 w-3.5" />
+            </button>
           </div>
-          <ul className="flex flex-wrap gap-x-6 gap-y-2 text-[13px] text-sub">
-            {["서비스 소개", "이용약관", "개인정보처리방침", "문의하기"].map((label) => (
-              <li key={label}>
-                <a href={label === "서비스 소개" ? "#how" : "#"} className="transition-colors hover:text-ink">
-                  {label}
+
+          <FooterColumn title="서비스">
+            {[...NAV_ITEMS, { label: "이용 방법", href: "#how" }].map((item) => (
+              <li key={item.href}>
+                <a href={item.href} className={FOOTER_LINK}>
+                  {item.label}
                 </a>
               </li>
             ))}
-          </ul>
+          </FooterColumn>
+
+          <FooterColumn title="상황별 선물">
+            {OCCASION_CARDS.map((card) => (
+              <li key={card.occasion}>
+                <button type="button" onClick={() => applyOccasion(card.occasion)} className={FOOTER_LINK}>
+                  {card.occasion} 선물
+                </button>
+              </li>
+            ))}
+          </FooterColumn>
+
+          <FooterColumn title="구독 · 정보">
+            <li>
+              <a href="/rss.xml" className={FOOTER_LINK}>
+                RSS 피드
+              </a>
+            </li>
+            <li>
+              <a href="/sitemap.xml" className={FOOTER_LINK}>
+                사이트맵
+              </a>
+            </li>
+          </FooterColumn>
         </div>
-        <p className={`${CONTAINER} mt-6 text-xs text-sub/80`}>© 2026 GiftFinder</p>
+
+        <div className="border-t border-line">
+          <div className={`${CONTAINER} flex flex-col gap-1.5 py-5 text-xs text-sub/80 sm:flex-row sm:items-center sm:justify-between`}>
+            <p>© 2026 GiftFinder. All rights reserved.</p>
+            <p>사진은 선물 종류를 보여주는 예시 이미지이며, 가격은 참고용이에요.</p>
+          </div>
+        </div>
       </footer>
     </div>
   );
