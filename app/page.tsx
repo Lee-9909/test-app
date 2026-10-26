@@ -13,6 +13,8 @@ import {
   RELATIONS,
   RELATION_EMOJI,
   formatPrice,
+  formatPriceRange,
+  getPriceCompareUrl,
   recommendGifts,
   type Conditions,
   type Gift,
@@ -59,7 +61,7 @@ const QUICK_RELATIONS: { label: string; value: Relation; emoji: string }[] = [
   { label: "가족", value: "형제자매", emoji: "🏡" },
 ];
 
-type IconName = "check" | "arrow" | "gift";
+type IconName = "check" | "arrow" | "gift" | "external";
 
 const OCCASION_CARDS: { occasion: Occasion; text: string }[] = [
   { occasion: "생일", text: "특별한 하루를 위해" },
@@ -82,8 +84,8 @@ function scrollToId(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function formatWonExact(value: number) {
-  return `${value.toLocaleString("ko-KR")}원`;
+function openPriceCompare(product: Product) {
+  window.open(getPriceCompareUrl(product), "_blank", "noopener,noreferrer");
 }
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
@@ -94,6 +96,7 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   arrow: <path d="M5 12h14m-5-5 5 5-5 5" />,
+  external: <path d="M14 5h5v5m0-5-8 8m7 1v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4" />,
   gift: (
     <>
       <rect x="4" y="9" width="16" height="11" rx="1.5" />
@@ -194,11 +197,45 @@ function ProductOptions({ products }: { products: Product[] }) {
               <span className="text-sub/80">{product.brand}</span>{" "}
               <span className="font-medium text-ink">{product.model}</span>
             </span>
-            <span className="shrink-0 text-[13px] font-semibold text-ink">{formatWonExact(product.price)}</span>
+            <span className="flex shrink-0 items-center gap-2">
+              <span className="text-[13px] font-semibold text-ink">{formatPriceRange(product.priceRange)}</span>
+              <button
+                type="button"
+                onClick={() => openPriceCompare(product)}
+                aria-label={`${product.brand} ${product.model} 가격 비교하기 (새 탭)`}
+                className="flex h-7 w-7 items-center justify-center rounded-full text-sub transition-colors hover:bg-blush hover:text-coral"
+              >
+                <Icon name="external" className="h-3.5 w-3.5" />
+              </button>
+            </span>
           </li>
         ))}
       </ul>
     </div>
+  );
+}
+
+function EstimatedPrice({ item, size = "md" }: { item: Recommendation; size?: "lg" | "md" }) {
+  const main = item.products[0];
+  return (
+    <p className={`mt-2 font-bold text-ink ${size === "lg" ? "text-lg" : "text-[15px]"}`}>
+      <span className="mr-1.5 text-xs font-medium text-sub/80">예상 가격대</span>
+      {main ? formatPriceRange(main.priceRange) : formatPrice(item.gift)}
+    </p>
+  );
+}
+
+function PriceCompareButton({ product, className }: { product: Product; className: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => openPriceCompare(product)}
+      aria-label={`${product.brand} ${product.model} 가격 비교하기 (새 탭)`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full bg-coral text-sm font-semibold text-white transition-colors hover:bg-coral-hover ${className}`}
+    >
+      가격 비교하기
+      <Icon name="external" className="h-3.5 w-3.5" />
+    </button>
   );
 }
 
@@ -355,10 +392,7 @@ function BestMatchCard({
           <p className="mt-1 text-sm text-sub">
             {gift.name} · {gift.category}
           </p>
-          <p className="mt-2 text-lg font-bold text-ink">
-            {main ? formatWonExact(main.price) : formatPrice(gift)}
-            <span className="ml-1.5 text-xs font-normal text-sub/80">참고가</span>
-          </p>
+          <EstimatedPrice item={item} size="lg" />
         </div>
       </div>
       <div className="flex flex-col">
@@ -380,11 +414,12 @@ function BestMatchCard({
           </div>
         )}
         <div className="mt-auto flex flex-col gap-2 pt-5 sm:flex-row">
+          {main && <PriceCompareButton product={main} className="h-11 flex-1 px-5" />}
           <button
             type="button"
             onClick={onToggle}
             aria-expanded={open}
-            className="h-11 flex-1 rounded-full bg-coral px-5 text-sm font-semibold text-white transition-colors hover:bg-coral-hover"
+            className="h-11 flex-1 rounded-full border border-line px-5 text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
           >
             {open ? "접기" : "자세히 보기"}
           </button>
@@ -427,9 +462,7 @@ function RecommendationCard({
         <p className="mt-0.5 text-xs text-sub/80">
           {gift.name} · {gift.category}
         </p>
-        <p className="mt-2 text-[15px] font-bold text-ink">
-          {main ? formatWonExact(main.price) : formatPrice(gift)}
-        </p>
+        <EstimatedPrice item={item} />
         <p className="mt-3 line-clamp-3 flex-1 text-sm leading-6 text-sub">{reason}</p>
         <div className="mt-4">
           <InterestTags item={item} />
@@ -439,14 +472,17 @@ function RecommendationCard({
             <GiftDetail item={item} />
           </div>
         )}
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={open}
-          className="mt-4 h-10 w-full rounded-full border border-line text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
-        >
-          {open ? "접기" : "자세히 보기"}
-        </button>
+        <div className="mt-4 flex gap-2">
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            className="h-10 flex-1 rounded-full border border-line text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
+          >
+            {open ? "접기" : "자세히 보기"}
+          </button>
+          {main && <PriceCompareButton product={main} className="h-10 flex-1" />}
+        </div>
       </div>
     </article>
   );
@@ -772,7 +808,8 @@ export default function Home() {
                   )}
                 </div>
               )}
-              <p className="mt-6 text-center text-xs text-sub/80">사진은 선물 종류를 보여주는 예시 이미지이며, 가격은 참고용이에요.</p>
+              <p className="mt-6 text-center text-xs text-sub/80">사진은 선물 종류를 보여주는 예시 이미지예요. 가격은 예상 가격대이며, 실제 가격은 가격 비교 사이트(다나와)에서 확인할 수 있어요.
+              </p>
             </div>
           ) : (
             <div className="flex items-center justify-center gap-3 py-4 text-left">

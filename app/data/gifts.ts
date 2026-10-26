@@ -53,11 +53,27 @@ export type Gift = {
   products: Product[];
 };
 
+export type PriceRange = {
+  min: number;
+  max: number;
+};
+
 export type Product = {
   brand: string;
   model: string;
-  price: number;
+  /** 가격비교 사이트에서 검색할 때 쓰는 키워드 */
+  searchKeyword: string;
+  /** 예상 가격대 (실시간 가격이 아닌 참고용) */
+  priceRange: PriceRange;
+  /** 가격비교 사이트의 상품 페이지 주소. 없으면 searchKeyword로 검색 결과를 연다 */
+  priceCompareUrl?: string;
 };
+
+// 대표 가격만 적어두면 예상 가격대·검색 키워드는 자동으로 만들어진다
+type ProductSeed = Pick<Product, "brand" | "model"> &
+  Partial<Pick<Product, "searchKeyword" | "priceRange" | "priceCompareUrl">> & {
+    price: number;
+  };
 
 export const RELATION_EMOJI: Record<Relation, string> = {
   친구: "🤝",
@@ -321,7 +337,7 @@ const BASE_GIFTS: Omit<Gift, "image" | "products">[] = [
 ];
 
 // 실제 판매 중인 대표 제품 예시 (가격은 참고용 샘플 값)
-const PRODUCTS: Record<string, Product[]> = {
+const PRODUCTS: Record<string, ProductSeed[]> = {
   earbuds: [
     { brand: "Apple", model: "에어팟 4", price: 199000 },
     { brand: "삼성", model: "갤럭시 버즈3", price: 219000 },
@@ -368,9 +384,9 @@ const PRODUCTS: Record<string, Product[]> = {
     { brand: "보덤", model: "샤모르 프렌치프레스 1L", price: 55000 },
   ],
   "game-card": [
-    { brand: "닌텐도", model: "eShop 선불 카드 5만원권", price: 50000 },
-    { brand: "소니", model: "플레이스테이션 스토어 기프트 카드", price: 30000 },
-    { brand: "스팀", model: "기프트 카드 (디지털 코드)", price: 50000 },
+    { brand: "닌텐도", model: "eShop 선불 카드 5만원권", price: 50000, priceRange: { min: 50000, max: 50000 } },
+    { brand: "소니", model: "플레이스테이션 스토어 기프트 카드", price: 30000, priceRange: { min: 30000, max: 30000 } },
+    { brand: "스팀", model: "기프트 카드 (디지털 코드)", price: 50000, priceRange: { min: 50000, max: 50000 } },
   ],
   massager: [
     { brand: "브레오", model: "iNeck 목 마사지기", price: 159000 },
@@ -404,10 +420,30 @@ const PRODUCTS: Record<string, Product[]> = {
   ],
 };
 
+const PRICE_SPREAD = 0.15;
+
+function priceStep(price: number) {
+  if (price < 30000) return 1000;
+  if (price < 100000) return 5000;
+  return 10000;
+}
+
+function toProduct({ price, ...seed }: ProductSeed): Product {
+  const step = priceStep(price);
+  return {
+    ...seed,
+    searchKeyword: seed.searchKeyword ?? `${seed.brand} ${seed.model}`,
+    priceRange: seed.priceRange ?? {
+      min: Math.floor((price * (1 - PRICE_SPREAD)) / step) * step,
+      max: Math.ceil((price * (1 + PRICE_SPREAD)) / step) * step,
+    },
+  };
+}
+
 export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => ({
   ...gift,
   image: `/images/gifts/${gift.id}.jpg`,
-  products: PRODUCTS[gift.id] ?? [],
+  products: (PRODUCTS[gift.id] ?? []).map(toProduct),
 }));
 
 export type Conditions = {
@@ -434,12 +470,28 @@ export function formatWon(value: number): string {
   return `${value.toLocaleString("ko-KR")}원`;
 }
 
+export function formatPriceRange({ min, max }: PriceRange): string {
+  if (min === max) return formatWon(min);
+  if (min >= 10000) return `${min / 10000}~${max / 10000}만원`;
+  return `${formatWon(min)} ~ ${formatWon(max)}`;
+}
+
+const PRICE_COMPARE_SEARCH_URL = "https://search.danawa.com/dsearch.php?query=";
+
+export function getPriceCompareUrl(product: Product): string {
+  return product.priceCompareUrl ?? `${PRICE_COMPARE_SEARCH_URL}${encodeURIComponent(product.searchKeyword)}`;
+}
+
 export function formatPrice(gift: Gift): string {
   return `${formatWon(gift.priceMin)} ~ ${formatWon(gift.priceMax)}`;
 }
 
 function fitsBudget(gift: Gift, budget: Budget): boolean {
   return gift.priceMin <= budget.max && gift.priceMax >= budget.min;
+}
+
+function rangeFitsBudget(range: PriceRange, budget: Budget): boolean {
+  return range.min <= budget.max && range.max >= budget.min;
 }
 
 export function recommendGifts(conditions: Conditions, count = 6): Recommendation[] {
@@ -478,9 +530,7 @@ export function recommendGifts(conditions: Conditions, count = 6): Recommendatio
 
     const products = budget
       ? [...gift.products].sort(
-          (a, b) =>
-            Number(b.price >= budget.min && b.price <= budget.max) -
-            Number(a.price >= budget.min && a.price <= budget.max),
+          (a, b) => Number(rangeFitsBudget(b.priceRange, budget)) - Number(rangeFitsBudget(a.priceRange, budget)),
         )
       : gift.products;
 
