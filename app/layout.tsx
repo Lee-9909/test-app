@@ -23,7 +23,7 @@ export const metadata: Metadata = {
   },
   verification: {
     other: {
-      "naver-site-verification": "79f97e046e7b07a99d10dca65a8651020009ddf9",
+      "naver-site-verification": "740079370f161b425f5b20f8eb3a3e4bc60315a4",
     },
   },
 };
