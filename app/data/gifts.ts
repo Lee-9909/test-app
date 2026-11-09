@@ -1,9 +1,17 @@
+import { KAKAO_PRODUCTS } from "./kakao-products";
+
 export const AGES = ["10대", "20대", "30대", "40대", "50대", "60대 이상"] as const;
+/** 받는 분의 연령대 (추천 필터용). 50대·60대 이상은 "50대 이상"으로 묶는다 */
+export const TARGET_AGES = ["10대", "20대", "30대", "40대", "50대 이상"] as const;
+export const ANY_AGE = "상관없음";
+export const AGE_OPTIONS = [ANY_AGE, ...TARGET_AGES] as const;
 export const RELATIONS = ["친구", "연인", "부모님", "형제자매", "직장동료", "선생님"] as const;
 export const INTERESTS = ["패션", "게임", "운동", "음악", "IT", "독서", "여행", "요리", "뷰티"] as const;
 export const OCCASIONS = ["생일", "기념일", "감사", "졸업", "집들이", "크리스마스"] as const;
 
 export type Age = (typeof AGES)[number];
+export type TargetAge = (typeof TARGET_AGES)[number];
+export type AgeOption = (typeof AGE_OPTIONS)[number];
 export type Relation = (typeof RELATIONS)[number];
 export type Interest = (typeof INTERESTS)[number];
 export type Occasion = (typeof OCCASIONS)[number];
@@ -67,13 +75,31 @@ export type Product = {
   priceRange: PriceRange;
   /** 가격비교 사이트의 상품 페이지 주소. 없으면 searchKeyword로 검색 결과를 연다 */
   priceCompareUrl?: string;
+  /** 추천 연령대 (여러 개 가능). 없으면 선물 종류(Gift)의 연령대를 따른다 */
+  ages?: TargetAge[];
+  /** 이 상품을 추천하는 이유 */
+  recommendReason?: string;
+  /** 참고 출처 (예: "카카오 선물하기 상품 페이지") */
+  source?: string;
+  /** 직접 확인한 날짜 (YYYY-MM-DD) */
+  checkedAt?: string;
+  /** 직접 확인한 카카오 선물하기 상품 링크 (https://gift.kakao.com/...) */
+  kakaoGiftUrl?: string;
 };
 
 // 대표 가격만 적어두면 예상 가격대·검색 키워드는 자동으로 만들어진다
-type ProductSeed = Pick<Product, "brand" | "model"> &
-  Partial<Pick<Product, "searchKeyword" | "priceRange" | "priceCompareUrl">> & {
+export type ProductSeed = Omit<Product, "searchKeyword" | "priceRange"> &
+  Partial<Pick<Product, "searchKeyword" | "priceRange">> & {
     price: number;
   };
+
+/** 카카오 선물하기에서 직접 확인한 상품 (kakao-products.ts에 입력) */
+export type KakaoProductSeed = ProductSeed & {
+  /** 연결할 선물 종류의 id (gifts.ts의 BASE_GIFTS 참고, 예: "tumbler") */
+  giftId: string;
+  kakaoGiftUrl: string;
+  checkedAt: string;
+};
 
 export const RELATION_EMOJI: Record<Relation, string> = {
   친구: "🤝",
@@ -440,14 +466,26 @@ function toProduct({ price, ...seed }: ProductSeed): Product {
   };
 }
 
+if (process.env.NODE_ENV !== "production") {
+  for (const item of KAKAO_PRODUCTS) {
+    if (!BASE_GIFTS.some((gift) => gift.id === item.giftId)) {
+      console.warn(`[kakao-products] 알 수 없는 giftId "${item.giftId}" (${item.brand} ${item.model})`);
+    }
+  }
+}
+
 export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => ({
   ...gift,
   image: `/images/gifts/${gift.id}.jpg`,
-  products: (PRODUCTS[gift.id] ?? []).map(toProduct),
+  products: [
+    // 직접 확인한 카카오 상품을 먼저 두고, 기존 대표 제품을 뒤에 붙인다
+    ...KAKAO_PRODUCTS.filter((item) => item.giftId === gift.id),
+    ...(PRODUCTS[gift.id] ?? []),
+  ].map(toProduct),
 }));
 
 export type Conditions = {
-  age: Age | null;
+  age: AgeOption;
   relation: Relation | null;
   interests: Interest[];
   budgetId: string | null;
@@ -459,9 +497,42 @@ export type Recommendation = {
   score: number;
   reason: string;
   matchedInterests: Interest[];
-  /** 예산 안에 드는 제품이 앞에 오도록 정렬된 제품 목록 */
+  /** 연령대·예산에 맞는 제품이 앞에 오도록 정렬된 제품 목록 */
   products: Product[];
+  /** 선택한 연령대에 맞는 선물인지 (상관없음이면 false) */
+  ageMatched: boolean;
 };
+
+export type RecommendationResult = {
+  /** 모든 조건(연령대 포함)에 맞춘 추천 */
+  matched: Recommendation[];
+  /** 연령대는 맞지 않지만 나머지 조건에 어울리는 다른 추천 */
+  others: Recommendation[];
+};
+
+function toTargetAge(age: Age): TargetAge {
+  return age === "50대" || age === "60대 이상" ? "50대 이상" : age;
+}
+
+function productAges(product: Product, gift: Gift): TargetAge[] {
+  return product.ages ?? gift.ages.map(toTargetAge);
+}
+
+function giftMatchesAge(gift: Gift, age: TargetAge): boolean {
+  if (gift.products.length === 0) return gift.ages.map(toTargetAge).includes(age);
+  return gift.products.some((product) => productAges(product, gift).includes(age));
+}
+
+/** 직접 입력한 카카오 선물하기 링크가 올바른 주소일 때만 돌려준다 */
+export function getKakaoGiftUrl(product: Product): string | null {
+  if (!product.kakaoGiftUrl) return null;
+  try {
+    const url = new URL(product.kakaoGiftUrl);
+    return url.protocol === "https:" && url.hostname === "gift.kakao.com" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 export function formatWon(value: number): string {
   if (value >= 10000) {
@@ -502,7 +573,8 @@ export function recommendGifts(conditions: Conditions, count = 6): Recommendatio
     const budgetOk = budget ? fitsBudget(gift, budget) : false;
     const relationOk = conditions.relation ? gift.relations.includes(conditions.relation) : false;
     const occasionOk = conditions.occasion ? gift.occasions.includes(conditions.occasion) : false;
-    const ageOk = conditions.age ? gift.ages.includes(conditions.age) : false;
+    const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
+    const ageOk = targetAge ? giftMatchesAge(gift, targetAge) : false;
 
     const score =
       matchedInterests.length * 3 +
@@ -523,21 +595,39 @@ export function recommendGifts(conditions: Conditions, count = 6): Recommendatio
     } else if (occasionOk) {
       parts.push(`${conditions.occasion} 선물로 잘 어울려요.`);
     }
+    if (ageOk && targetAge) {
+      parts.push(`${targetAge}에게 잘 어울리는 선물이에요.`);
+    }
     if (budgetOk && budget) {
       parts.push(`예산(${budget.label}) 안에서 고를 수 있어요.`);
     }
     parts.push(gift.reason);
 
-    const products = budget
-      ? [...gift.products].sort(
-          (a, b) => Number(rangeFitsBudget(b.priceRange, budget)) - Number(rangeFitsBudget(a.priceRange, budget)),
-        )
-      : gift.products;
+    const productRank = (product: Product) =>
+      (targetAge && productAges(product, gift).includes(targetAge) ? 4 : 0) +
+      (budget && rangeFitsBudget(product.priceRange, budget) ? 2 : 0) +
+      (getKakaoGiftUrl(product) ? 1 : 0);
+    const products = [...gift.products].sort((a, b) => productRank(b) - productRank(a));
 
-    return { gift, score, reason: parts.join(" "), matchedInterests, products };
+    return { gift, score, reason: parts.join(" "), matchedInterests, products, ageMatched: ageOk };
   });
 
   return scored.sort((a, b) => b.score - a.score).slice(0, count);
+}
+
+/**
+ * 연령대가 "상관없음"이면 기존 추천 그대로 돌려준다.
+ * 연령대를 고르면 그 연령대에 맞는 선물을 먼저 보여주고,
+ * 모자란 자리는 연령대와 관계없이 나머지 조건에 맞는 "다른 추천"으로 채운다.
+ */
+export function getRecommendations(conditions: Conditions, count = 6): RecommendationResult {
+  const all = recommendGifts(conditions, GIFTS.length);
+  if (conditions.age === ANY_AGE) {
+    return { matched: all.slice(0, count), others: [] };
+  }
+  const matched = all.filter((item) => item.ageMatched).slice(0, count);
+  const others = all.filter((item) => !item.ageMatched).slice(0, count - matched.length);
+  return { matched, others };
 }
 
 export const POPULAR_GIFTS: Gift[] = [...GIFTS]

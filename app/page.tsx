@@ -3,7 +3,8 @@
 import Image from "next/image";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import {
-  AGES,
+  AGE_OPTIONS,
+  ANY_AGE,
   BUDGETS,
   INTERESTS,
   INTEREST_EMOJI,
@@ -14,14 +15,17 @@ import {
   RELATION_EMOJI,
   formatPrice,
   formatPriceRange,
+  getKakaoGiftUrl,
   getPriceCompareUrl,
-  recommendGifts,
+  getRecommendations,
+  type AgeOption,
   type Conditions,
   type Gift,
   type Interest,
   type Occasion,
   type Product,
   type Recommendation,
+  type RecommendationResult,
   type Relation,
 } from "./data/gifts";
 
@@ -46,7 +50,7 @@ const RESULT_COUNT = 7;
 const INITIAL_OTHERS = 3;
 
 const EMPTY_CONDITIONS: Conditions = {
-  age: null,
+  age: ANY_AGE,
   relation: null,
   interests: [],
   budgetId: null,
@@ -239,6 +243,57 @@ function PriceCompareButton({ product, className }: { product: Product; classNam
   );
 }
 
+function ProductNote({ product }: { product: Product }) {
+  if (!product.recommendReason && !product.source && !product.checkedAt) return null;
+  return (
+    <div className="rounded-xl border border-line bg-white px-3.5 py-3 text-[13px] leading-6 text-sub">
+      {product.recommendReason && (
+        <p>
+          <span className="font-semibold text-ink">직접 확인한 상품</span> · {product.recommendReason}
+        </p>
+      )}
+      {(product.source || product.checkedAt) && (
+        <p className="text-xs text-sub/80">
+          참고: {[product.source, product.checkedAt && `${product.checkedAt} 확인`].filter(Boolean).join(" · ")}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function KakaoGiftLink({ product }: { product: Product }) {
+  const url = getKakaoGiftUrl(product);
+  if (!url) return null;
+  return (
+    <div>
+      <a
+        href={url}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={`${product.brand} ${product.model} 카카오 선물하기에서 보기 (새 탭)`}
+        className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full border border-coral/40 bg-white text-sm font-semibold text-coral-hover transition-colors hover:bg-blush"
+      >
+        카카오 선물하기에서 보기
+        <Icon name="external" className="h-3.5 w-3.5" />
+      </a>
+      <p className="mt-1.5 text-center text-xs text-sub/80">현재 가격과 구매 가능 여부는 연결된 페이지에서 확인해 주세요.</p>
+    </div>
+  );
+}
+
+function ProductExtras({ product }: { product?: Product }) {
+  if (!product) return null;
+  const hasNote = Boolean(product.recommendReason || product.source || product.checkedAt);
+  const hasLink = Boolean(getKakaoGiftUrl(product));
+  if (!hasNote && !hasLink) return null;
+  return (
+    <div className="mt-4 space-y-3">
+      <ProductNote product={product} />
+      <KakaoGiftLink product={product} />
+    </div>
+  );
+}
+
 function Question({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   const labelId = useId();
   return (
@@ -403,6 +458,7 @@ function BestMatchCard({
         <div className="mt-4">
           <InterestTags item={item} />
         </div>
+        <ProductExtras product={main} />
         <div className="mt-5">
           <ProductOptions products={item.products.slice(1)} />
         </div>
@@ -428,7 +484,7 @@ function BestMatchCard({
             onClick={onShowOthers}
             className="h-11 flex-1 rounded-full border border-line px-5 text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
           >
-            다른 추천 보기
+            추천 더 보기
           </button>
         </div>
       </div>
@@ -438,12 +494,12 @@ function BestMatchCard({
 
 function RecommendationCard({
   item,
-  rank,
+  badge,
   open,
   onToggle,
 }: {
   item: Recommendation;
-  rank: number;
+  badge: string;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -454,7 +510,7 @@ function RecommendationCard({
       <div className="relative">
         <GiftPhoto gift={gift} sizes="(min-width: 768px) 360px, 100vw" className="aspect-[16/10]" />
         <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-ink">
-          추천 {rank}
+          {badge}
         </span>
       </div>
       <div className="flex flex-1 flex-col p-5">
@@ -467,6 +523,7 @@ function RecommendationCard({
         <div className="mt-4">
           <InterestTags item={item} />
         </div>
+        <ProductExtras product={main} />
         {open && (
           <div className="mt-4">
             <GiftDetail item={item} />
@@ -491,7 +548,7 @@ function RecommendationCard({
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [conditions, setConditions] = useState<Conditions>(EMPTY_CONDITIONS);
-  const [results, setResults] = useState<Recommendation[] | null>(null);
+  const [results, setResults] = useState<RecommendationResult | null>(null);
   const [submitted, setSubmitted] = useState<Conditions | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openDetailId, setOpenDetailId] = useState<string | null>(null);
@@ -518,7 +575,6 @@ export default function Home() {
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const missing: string[] = [];
-    if (!conditions.age) missing.push("나이");
     if (!conditions.relation) missing.push("관계");
     if (!conditions.budgetId) missing.push("예산");
     if (!conditions.occasion) missing.push("선물 목적");
@@ -526,7 +582,7 @@ export default function Home() {
       setError(`${missing.join(", ")}을(를) 선택해주세요.`);
       return;
     }
-    setResults(recommendGifts(conditions, RESULT_COUNT));
+    setResults(getRecommendations(conditions, RESULT_COUNT));
     setSubmitted(conditions);
     setOpenDetailId(null);
     setShowAllOthers(false);
@@ -568,16 +624,30 @@ export default function Home() {
     scrollToId("other-results");
   };
 
+  const selectAge = (age: AgeOption) => {
+    setConditions((prev) => ({ ...prev, age }));
+    setError(null);
+  };
+
   const toggleDetail = (id: string) => setOpenDetailId((prev) => (prev === id ? null : id));
 
   const submittedBudget = BUDGETS.find((b) => b.id === submitted?.budgetId);
+  const submittedAge = submitted && submitted.age !== ANY_AGE ? submitted.age : null;
   const submittedSummary = submitted
-    ? [submitted.age, submitted.relation, ...submitted.interests, submittedBudget?.label, submitted.occasion].filter(
+    ? [submittedAge, submitted.relation, ...submitted.interests, submittedBudget?.label, submitted.occasion].filter(
         Boolean,
       )
     : [];
+  // 예: "20대 친구 생일 선물 추천"
+  const resultTitle = submitted
+    ? `${[submittedAge, submitted.relation, submitted.occasion].filter(Boolean).join(" ")} 선물 추천`
+    : "";
+  const baseSummary = submitted
+    ? [submitted.relation, submitted.occasion, submittedBudget?.label].filter(Boolean).join(" · ")
+    : "";
 
-  const [best, ...others] = results ?? [];
+  const [best, ...others] = results?.matched ?? [];
+  const ageFallback = results?.others ?? [];
   const visibleOthers = showAllOthers ? others : others.slice(0, INITIAL_OTHERS);
 
   return (
@@ -694,11 +764,6 @@ export default function Home() {
               onSubmit={handleSubmit}
               className="rounded-[22px] border border-line bg-white p-5 shadow-panel sm:p-8"
             >
-              <Question title="나이">
-                {AGES.map((age) => (
-                  <Pill key={age} label={age} selected={conditions.age === age} onClick={() => update("age", age)} />
-                ))}
-              </Question>
               <Question title="관계">
                 {RELATIONS.map((relation) => (
                   <Pill
@@ -708,6 +773,11 @@ export default function Home() {
                     selected={conditions.relation === relation}
                     onClick={() => update("relation", relation)}
                   />
+                ))}
+              </Question>
+              <Question title="받는 분의 연령대" hint="기본값: 상관없음">
+                {AGE_OPTIONS.map((age) => (
+                  <Pill key={age} label={age} selected={conditions.age === age} onClick={() => selectAge(age)} />
                 ))}
               </Question>
               <Question title="관심사" hint={`최대 ${MAX_INTERESTS}개 (${conditions.interests.length}/${MAX_INTERESTS})`}>
@@ -771,17 +841,25 @@ export default function Home() {
 
         {/* Results */}
         <section id="results" className={`${CONTAINER} pt-12`}>
-          {best && submitted ? (
+          {submitted && (best || ageFallback.length > 0) ? (
             <div className="rounded-3xl bg-blush/40 p-4 sm:p-8">
-              <SectionTitle title="🎁 추천 결과">
+              <SectionTitle title={`🎁 ${resultTitle}`}>
                 <p className="hidden text-[13px] text-sub sm:block">{submittedSummary.join(" · ")}</p>
               </SectionTitle>
-              <BestMatchCard
-                item={best}
-                open={openDetailId === best.gift.id}
-                onToggle={() => toggleDetail(best.gift.id)}
-                onShowOthers={showOthers}
-              />
+              {!best && submittedAge && (
+                <div role="status" className="mb-6 rounded-2xl border border-line bg-white px-5 py-4 text-sm leading-6 text-sub">
+                  <p className="font-semibold text-ink">{submittedAge}에게 딱 맞는 추천 상품이 아직 없어요.</p>
+                  <p>대신 연령대와 관계없이 나머지 조건에 어울리는 선물을 아래 ‘다른 추천’으로 보여드릴게요.</p>
+                </div>
+              )}
+              {best && (
+                <BestMatchCard
+                  item={best}
+                  open={openDetailId === best.gift.id}
+                  onToggle={() => toggleDetail(best.gift.id)}
+                  onShowOthers={showOthers}
+                />
+              )}
               {others.length > 0 && (
                 <div id="other-results" className="scroll-mt-20 pt-8">
                   <div className="grid gap-4 md:grid-cols-3">
@@ -789,7 +867,7 @@ export default function Home() {
                       <RecommendationCard
                         key={item.gift.id}
                         item={item}
-                        rank={index + 2}
+                        badge={`추천 ${index + 2}`}
                         open={openDetailId === item.gift.id}
                         onToggle={() => toggleDetail(item.gift.id)}
                       />
@@ -808,7 +886,26 @@ export default function Home() {
                   )}
                 </div>
               )}
-              <p className="mt-6 text-center text-xs text-sub/80">사진은 선물 종류를 보여주는 예시 이미지예요. 가격은 예상 가격대이며, 실제 가격은 가격 비교 사이트(다나와)에서 확인할 수 있어요.
+              {ageFallback.length > 0 && (
+                <div className={best ? "mt-10 border-t border-line pt-8" : ""}>
+                  <h3 className="text-lg font-bold tracking-tight text-ink sm:text-[19px]">다른 추천</h3>
+                  <p className="mt-1 text-[13px] text-sub">
+                    {submittedAge} 추천은 아니지만{baseSummary && ` ${baseSummary}`} 조건에 어울리는 선물이에요.
+                  </p>
+                  <div className="mt-4 grid gap-4 md:grid-cols-3">
+                    {ageFallback.map((item) => (
+                      <RecommendationCard
+                        key={item.gift.id}
+                        item={item}
+                        badge="다른 추천"
+                        open={openDetailId === item.gift.id}
+                        onToggle={() => toggleDetail(item.gift.id)}
+                      />
+                    ))}
+                  </div>
+                </div>
+              )}
+              <p className="mt-6 text-center text-xs text-sub/80">사진은 선물 종류를 보여주는 예시 이미지예요. 가격은 예상 가격대이며, 실제 가격은 가격 비교 사이트(다나와)에서 확인할 수 있어요. 카카오 선물하기 링크가 있는 상품은 연결된 페이지에서 현재 가격을 확인해 주세요.
               </p>
             </div>
           ) : (
