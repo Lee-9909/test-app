@@ -26,9 +26,6 @@ export const metadata: Metadata = {
       "naver-site-verification": "740079370f161b425f5b20f8eb3a3e4bc60315a4",
     },
   },
-  other: {
-    "google-adsense-account": "ca-pub-9397685115085795",
-  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -38,6 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
       <head>
+        <meta name="google-adsense-account" content="ca-pub-9397685115085795" />
         <script
           async
           src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9397685115085795"
