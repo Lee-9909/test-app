@@ -16,8 +16,7 @@ export const SUBCATEGORIES = {
   리빙: ["홈프래그런스", "주방", "인테리어", "침구", "생활용품"],
   디지털: ["음향기기", "웨어러블", "PC주변기기", "카메라", "태블릿", "액세서리"],
   건강: ["마사지", "건강식품", "홈트레이닝"],
-  취미: ["도서", "게임", "음악", "여행", "공예"],
-  맞춤제작: ["각인", "일러스트", "포토", "주얼리"],
+  취미: ["도서", "게임", "음악", "여행", "공예", "포토"],
 } as const;
 export type Category = keyof typeof SUBCATEGORIES;
 export type Subcategory = (typeof SUBCATEGORIES)[Category][number];
@@ -33,7 +32,6 @@ export const CATEGORY_EMOJI: Record<Category, string> = {
   디지털: "💻",
   건강: "💪",
   취미: "🎨",
-  맞춤제작: "✂️",
 };
 
 export type Age = (typeof AGES)[number];
@@ -91,6 +89,8 @@ export type Gift = {
   image?: string;
   /** 가격 비교 검색어 (대표 제품이 없을 때 사용) */
   searchKeyword: string;
+  /** 이름·문구 각인이나 주문 제작이 가능한 선물 (카테고리가 아니라 태그로만 표시) */
+  custom?: boolean;
   /** 비슷한 상품을 찾아볼 만한 곳 (참고용 안내, 링크 아님) */
   findAt?: string;
   products: Product[];
@@ -1056,13 +1056,14 @@ const BASE_GIFTS: GiftSeed[] = [
     detail: "난이도와 완성까지 걸리는 시간을 확인하세요.",
     findAt: FIND_CUSTOM,
   },
-  // 맞춤 제작
+  // 맞춤 제작 상품 (카테고리는 기존 분류를 쓰고, custom 태그로 표시)
   {
     id: "engraved-leather",
     name: "이니셜 각인 가죽 소품",
     emoji: "🏷️",
-    category: "맞춤제작",
-    subcategory: "각인",
+    category: "패션",
+    subcategory: "패션소품",
+    custom: true,
     priceMin: 30000,
     priceMax: 100000,
     interests: ["패션"],
@@ -1077,8 +1078,9 @@ const BASE_GIFTS: GiftSeed[] = [
     id: "custom-illust",
     name: "커스텀 일러스트·초상화",
     emoji: "🎨",
-    category: "맞춤제작",
-    subcategory: "일러스트",
+    category: "리빙",
+    subcategory: "인테리어",
+    custom: true,
     priceMin: 30000,
     priceMax: 150000,
     interests: [],
@@ -1092,8 +1094,9 @@ const BASE_GIFTS: GiftSeed[] = [
     id: "photo-book",
     name: "수제 포토북",
     emoji: "📔",
-    category: "맞춤제작",
+    category: "취미",
     subcategory: "포토",
+    custom: true,
     priceMin: 30000,
     priceMax: 80000,
     interests: ["여행"],
@@ -1107,8 +1110,9 @@ const BASE_GIFTS: GiftSeed[] = [
     id: "custom-ring",
     name: "맞춤 각인 실버 반지",
     emoji: "💞",
-    category: "맞춤제작",
-    subcategory: "주얼리",
+    category: "패션",
+    subcategory: "패션소품",
+    custom: true,
     priceMin: 100000,
     priceMax: 300000,
     interests: ["패션"],

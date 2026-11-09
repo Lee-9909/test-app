@@ -199,6 +199,9 @@ function GiftKind({ gift, withName }: { gift: Gift; withName: boolean }) {
     <>
       {withName && `${gift.name} · `}
       {gift.category} › {gift.subcategory}
+      {gift.custom && (
+        <span className="ml-1.5 rounded bg-blush px-1.5 py-px text-[10px] font-medium text-coral-hover">맞춤제작</span>
+      )}
     </>
   );
 }
