@@ -5,7 +5,10 @@ import { useId, useState, type FormEvent, type ReactNode } from "react";
 import {
   AGE_OPTIONS,
   ANY_AGE,
+  ANY_CATEGORY,
   BUDGETS,
+  CATEGORY_EMOJI,
+  CATEGORY_OPTIONS,
   INTERESTS,
   INTEREST_EMOJI,
   OCCASIONS,
@@ -18,7 +21,9 @@ import {
   getKakaoGiftUrl,
   getPriceCompareUrl,
   getRecommendations,
+  isVerifiedProduct,
   type AgeOption,
+  type CategoryOption,
   type Conditions,
   type Gift,
   type Interest,
@@ -27,6 +32,7 @@ import {
   type Recommendation,
   type RecommendationResult,
   type Relation,
+  type Widening,
 } from "./data/gifts";
 
 const NAV_ITEMS = [
@@ -51,6 +57,7 @@ const INITIAL_OTHERS = 3;
 
 const EMPTY_CONDITIONS: Conditions = {
   age: ANY_AGE,
+  category: ANY_CATEGORY,
   relation: null,
   interests: [],
   budgetId: null,
@@ -88,8 +95,8 @@ function scrollToId(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
-function openPriceCompare(product: Product) {
-  window.open(getPriceCompareUrl(product), "_blank", "noopener,noreferrer");
+function openPriceCompare(target: Product | Gift) {
+  window.open(getPriceCompareUrl(target), "_blank", "noopener,noreferrer");
 }
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
@@ -173,15 +180,38 @@ function Pill({ label, selected, onClick, size = "md", emoji }: PillProps) {
 function GiftPhoto({ gift, className, sizes }: { gift: Gift; className: string; sizes: string }) {
   return (
     <div className={`relative overflow-hidden bg-blush ${className}`}>
-      <Image src={gift.image} alt={gift.name} fill sizes={sizes} className="object-cover" />
+      {gift.image ? (
+        <Image src={gift.image} alt={gift.name} fill sizes={sizes} className="object-cover" />
+      ) : (
+        <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[linear-gradient(135deg,#fff0ed_0%,#fff9f5_100%)]">
+          <span aria-hidden className="text-5xl">
+            {gift.emoji}
+          </span>
+          <span className="text-xs font-medium text-sub/80">{gift.subcategory}</span>
+        </div>
+      )}
     </div>
+  );
+}
+
+function GiftKind({ gift, withName }: { gift: Gift; withName: boolean }) {
+  return (
+    <>
+      {withName && `${gift.name} · `}
+      {gift.category} › {gift.subcategory}
+    </>
   );
 }
 
 function ProductName({ product, size = "md" }: { product: Product; size?: "lg" | "md" }) {
   return (
     <div>
-      <p className="text-xs font-medium text-sub/80">{product.brand}</p>
+      <p className="text-xs font-medium text-sub/80">
+        {product.brand}
+        {!isVerifiedProduct(product) && (
+          <span className="ml-1.5 rounded bg-line/70 px-1.5 py-px text-[10px] font-medium text-sub">예시 상품</span>
+        )}
+      </p>
       <h3 className={`font-bold leading-snug tracking-tight text-ink ${size === "lg" ? "text-[22px]" : "text-[17px]"}`}>
         {product.model}
       </h3>
@@ -221,20 +251,24 @@ function ProductOptions({ products }: { products: Product[] }) {
 
 function EstimatedPrice({ item, size = "md" }: { item: Recommendation; size?: "lg" | "md" }) {
   const main = item.products[0];
+  const verified = main && isVerifiedProduct(main);
   return (
     <p className={`mt-2 font-bold text-ink ${size === "lg" ? "text-lg" : "text-[15px]"}`}>
-      <span className="mr-1.5 text-xs font-medium text-sub/80">예상 가격대</span>
+      <span className="mr-1.5 text-xs font-medium text-sub/80">{verified ? `${main.checkedAt} 확인 가격` : "참고 예산"}</span>
       {main ? formatPriceRange(main.priceRange) : formatPrice(item.gift)}
     </p>
   );
 }
 
-function PriceCompareButton({ product, className }: { product: Product; className: string }) {
+function PriceCompareButton({ item, className }: { item: Recommendation; className: string }) {
+  const main = item.products[0];
+  const target = main ?? item.gift;
+  const name = main ? `${main.brand} ${main.model}` : item.gift.name;
   return (
     <button
       type="button"
-      onClick={() => openPriceCompare(product)}
-      aria-label={`${product.brand} ${product.model} 가격 비교하기 (새 탭)`}
+      onClick={() => openPriceCompare(target)}
+      aria-label={`${name} 가격 비교하기 (새 탭)`}
       className={`inline-flex items-center justify-center gap-1.5 rounded-full bg-coral text-sm font-semibold text-white transition-colors hover:bg-coral-hover ${className}`}
     >
       가격 비교하기
@@ -407,15 +441,24 @@ function InterestTags({ item }: { item: Recommendation }) {
   );
 }
 
+function GiftTips({ gift }: { gift: Gift }) {
+  return (
+    <div className="text-sm leading-6 text-sub">
+      <p className="mb-0.5 font-semibold text-ink">💡 고르는 팁</p>
+      <p>{gift.detail}</p>
+      <p className="mt-1.5 text-xs text-sub/80">
+        추천 연령: {gift.ages ? gift.ages.join(", ") : "모든 연령"}
+        {gift.findAt && ` · 비슷한 상품은 ${gift.findAt}에서도 찾아볼 수 있어요`}
+      </p>
+    </div>
+  );
+}
+
 function GiftDetail({ item }: { item: Recommendation }) {
   return (
     <div className="space-y-4 rounded-2xl bg-cream p-4">
       <ProductOptions products={item.products.slice(1)} />
-      <div className="text-sm leading-6 text-sub">
-        <p className="mb-0.5 font-semibold text-ink">💡 고르는 팁</p>
-        <p>{item.gift.detail}</p>
-        <p className="mt-1.5 text-xs text-sub/80">추천 연령: {item.gift.ages.join(", ")}</p>
-      </div>
+      <GiftTips gift={item.gift} />
     </div>
   );
 }
@@ -445,7 +488,7 @@ function BestMatchCard({
         <div className="mt-4">
           {main ? <ProductName product={main} size="lg" /> : <h3 className="text-[22px] font-bold text-ink">{gift.name}</h3>}
           <p className="mt-1 text-sm text-sub">
-            {gift.name} · {gift.category}
+            <GiftKind gift={gift} withName={Boolean(main)} />
           </p>
           <EstimatedPrice item={item} size="lg" />
         </div>
@@ -463,14 +506,12 @@ function BestMatchCard({
           <ProductOptions products={item.products.slice(1)} />
         </div>
         {open && (
-          <div className="mt-4 rounded-2xl bg-cream p-4 text-sm leading-6 text-sub">
-            <p className="mb-0.5 font-semibold text-ink">💡 고르는 팁</p>
-            <p>{gift.detail}</p>
-            <p className="mt-1.5 text-xs text-sub/80">추천 연령: {gift.ages.join(", ")}</p>
+          <div className="mt-4 rounded-2xl bg-cream p-4">
+            <GiftTips gift={gift} />
           </div>
         )}
         <div className="mt-auto flex flex-col gap-2 pt-5 sm:flex-row">
-          {main && <PriceCompareButton product={main} className="h-11 flex-1 px-5" />}
+          <PriceCompareButton item={item} className="h-11 flex-1 px-5" />
           <button
             type="button"
             onClick={onToggle}
@@ -516,7 +557,7 @@ function RecommendationCard({
       <div className="flex flex-1 flex-col p-5">
         {main ? <ProductName product={main} /> : <h3 className="text-[17px] font-bold text-ink">{gift.name}</h3>}
         <p className="mt-0.5 text-xs text-sub/80">
-          {gift.name} · {gift.category}
+          <GiftKind gift={gift} withName={Boolean(main)} />
         </p>
         <EstimatedPrice item={item} />
         <p className="mt-3 line-clamp-3 flex-1 text-sm leading-6 text-sub">{reason}</p>
@@ -538,7 +579,7 @@ function RecommendationCard({
           >
             {open ? "접기" : "자세히 보기"}
           </button>
-          {main && <PriceCompareButton product={main} className="h-10 flex-1" />}
+          <PriceCompareButton item={item} className="h-10 flex-1" />
         </div>
       </div>
     </article>
@@ -553,6 +594,7 @@ export default function Home() {
   const [error, setError] = useState<string | null>(null);
   const [openDetailId, setOpenDetailId] = useState<string | null>(null);
   const [showAllOthers, setShowAllOthers] = useState(false);
+  const [openWidening, setOpenWidening] = useState<Widening["id"] | null>(null);
 
   const update = <K extends keyof Conditions>(key: K, value: Conditions[K]) => {
     setConditions((prev) => ({ ...prev, [key]: prev[key] === value ? null : value }));
@@ -586,6 +628,7 @@ export default function Home() {
     setSubmitted(conditions);
     setOpenDetailId(null);
     setShowAllOthers(false);
+    setOpenWidening(null);
     scrollToId("results");
   };
 
@@ -629,25 +672,39 @@ export default function Home() {
     setError(null);
   };
 
+  const selectCategory = (category: CategoryOption) => {
+    setConditions((prev) => ({ ...prev, category }));
+    setError(null);
+  };
+
   const toggleDetail = (id: string) => setOpenDetailId((prev) => (prev === id ? null : id));
 
   const submittedBudget = BUDGETS.find((b) => b.id === submitted?.budgetId);
   const submittedAge = submitted && submitted.age !== ANY_AGE ? submitted.age : null;
+  const submittedCategory = submitted && submitted.category !== ANY_CATEGORY ? submitted.category : null;
   const submittedSummary = submitted
-    ? [submittedAge, submitted.relation, ...submitted.interests, submittedBudget?.label, submitted.occasion].filter(
-        Boolean,
-      )
+    ? [
+        submittedAge,
+        submitted.relation,
+        submittedCategory,
+        ...submitted.interests,
+        submittedBudget?.label,
+        submitted.occasion,
+      ].filter(Boolean)
     : [];
-  // 예: "20대 친구 생일 선물 추천"
+  // 예: "20대 연인 생일 패션 선물 추천"
   const resultTitle = submitted
-    ? `${[submittedAge, submitted.relation, submitted.occasion].filter(Boolean).join(" ")} 선물 추천`
+    ? `${[submittedAge, submitted.relation, submitted.occasion, submittedCategory].filter(Boolean).join(" ")} 선물 추천`
     : "";
   const baseSummary = submitted
-    ? [submitted.relation, submitted.occasion, submittedBudget?.label].filter(Boolean).join(" · ")
+    ? [submittedCategory, submittedBudget?.label, submitted.relation, submitted.occasion].filter(Boolean).join(" · ")
     : "";
 
   const [best, ...others] = results?.matched ?? [];
   const ageFallback = results?.others ?? [];
+  const widenings = results?.widenings ?? [];
+  const noBaseResult = !best && ageFallback.length === 0;
+  const activeWidening = widenings.find((w) => w.id === openWidening);
   const visibleOthers = showAllOthers ? others : others.slice(0, INITIAL_OTHERS);
 
   return (
@@ -780,6 +837,17 @@ export default function Home() {
                   <Pill key={age} label={age} selected={conditions.age === age} onClick={() => selectAge(age)} />
                 ))}
               </Question>
+              <Question title="선물 카테고리" hint="고르면 이 카테고리 안에서만 찾아요">
+                {CATEGORY_OPTIONS.map((category) => (
+                  <Pill
+                    key={category}
+                    label={category}
+                    emoji={category === ANY_CATEGORY ? undefined : CATEGORY_EMOJI[category]}
+                    selected={conditions.category === category}
+                    onClick={() => selectCategory(category)}
+                  />
+                ))}
+              </Question>
               <Question title="관심사" hint={`최대 ${MAX_INTERESTS}개 (${conditions.interests.length}/${MAX_INTERESTS})`}>
                 {INTERESTS.map((interest) => (
                   <Pill
@@ -841,12 +909,18 @@ export default function Home() {
 
         {/* Results */}
         <section id="results" className={`${CONTAINER} pt-12`}>
-          {submitted && (best || ageFallback.length > 0) ? (
+          {results && submitted ? (
             <div className="rounded-3xl bg-blush/40 p-4 sm:p-8">
               <SectionTitle title={`🎁 ${resultTitle}`}>
                 <p className="hidden text-[13px] text-sub sm:block">{submittedSummary.join(" · ")}</p>
               </SectionTitle>
-              {!best && submittedAge && (
+              {noBaseResult && (
+                <div role="status" className="mb-6 rounded-2xl border border-line bg-white px-5 py-4 text-sm leading-6 text-sub">
+                  <p className="font-semibold text-ink">선택한 조건({baseSummary})에 맞는 상품이 아직 없어요.</p>
+                  <p>아래에서 조건을 넓혀 찾아볼 수 있어요.</p>
+                </div>
+              )}
+              {!best && !noBaseResult && submittedAge && (
                 <div role="status" className="mb-6 rounded-2xl border border-line bg-white px-5 py-4 text-sm leading-6 text-sub">
                   <p className="font-semibold text-ink">{submittedAge}에게 딱 맞는 추천 상품이 아직 없어요.</p>
                   <p>대신 연령대와 관계없이 나머지 조건에 어울리는 선물을 아래 ‘다른 추천’으로 보여드릴게요.</p>
@@ -905,7 +979,43 @@ export default function Home() {
                   </div>
                 </div>
               )}
-              <p className="mt-6 text-center text-xs text-sub/80">사진은 선물 종류를 보여주는 예시 이미지예요. 가격은 예상 가격대이며, 실제 가격은 가격 비교 사이트(다나와)에서 확인할 수 있어요. 카카오 선물하기 링크가 있는 상품은 연결된 페이지에서 현재 가격을 확인해 주세요.
+              {widenings.length > 0 && (
+                <div className="mt-10 rounded-2xl border border-dashed border-coral/40 bg-white/70 p-5 sm:p-6">
+                  <h3 className="text-base font-bold tracking-tight text-ink">
+                    {noBaseResult ? "조건을 넓혀서 찾아볼까요?" : "후보가 적어요. 조건을 넓혀 볼까요?"}
+                  </h3>
+                  <p className="mt-1 text-[13px] text-sub">
+                    아래 결과는 선택한 조건을 일부 넓힌 것이라 기본 추천과 따로 보여드려요.
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    {widenings.map((widening) => (
+                      <Pill
+                        key={widening.id}
+                        label={`${widening.label} (${widening.items.length})`}
+                        selected={openWidening === widening.id}
+                        onClick={() => setOpenWidening((prev) => (prev === widening.id ? null : widening.id))}
+                      />
+                    ))}
+                  </div>
+                  {activeWidening && (
+                    <div className="mt-5">
+                      <p className="mb-3 text-[13px] text-sub">{activeWidening.description}</p>
+                      <div className="grid gap-4 md:grid-cols-3">
+                        {activeWidening.items.map((item) => (
+                          <RecommendationCard
+                            key={item.gift.id}
+                            item={item}
+                            badge="조건 넓힘"
+                            open={openDetailId === item.gift.id}
+                            onToggle={() => toggleDetail(item.gift.id)}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+              <p className="mt-6 text-center text-xs text-sub/80">사진은 선물 종류를 보여주는 예시 이미지예요. ‘예시 상품’과 ‘참고 예산’은 확인된 판매 정보가 아니며, 실제 가격은 가격 비교 사이트(다나와)에서 확인할 수 있어요. 카카오 선물하기 링크가 있는 상품은 연결된 페이지에서 현재 가격을 확인해 주세요.
               </p>
             </div>
           ) : (

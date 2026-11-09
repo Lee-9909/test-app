@@ -4,11 +4,11 @@ import type { KakaoProductSeed } from "./gifts";
  * 카카오 선물하기에서 "직접 확인한" 상품만 여기에 추가하세요.
  * 크롤링하거나 링크·가격·순위를 추측해서 넣지 마세요.
  *
- * - giftId        연결할 선물 종류 id (필수)
- *                 earbuds, perfume, tumbler, sneakers, book, speaker, diffuser, keyboard,
- *                 coffee, game-card, massager, wallet, cosmetics, travel-pouch, cookware, smartwatch
+ * - giftId        연결할 선물 종류 id (필수). gifts.ts의 BASE_GIFTS에 있는 id
+ *                 (예: knit, shoulder-bag, loafers, skincare-set, bedding, tumbler ...)
  * - brand, model  브랜드와 상품명 (필수)
- * - price         확인한 날의 판매가, 원 단위 숫자 (필수). 화면에는 ±15% "예상 가격대"로 표시됨
+ * - price         확인한 날의 판매가, 원 단위 숫자 (필수). 화면에 "YYYY-MM-DD 확인 가격"으로 그대로 표시됨
+ * - color         색상 (선택). 색상만 다른 같은 모델은 한 종류로 묶임
  * - kakaoGiftUrl  카카오 선물하기 상품 주소 (필수, https://gift.kakao.com/ 로 시작해야 버튼이 보임)
  * - checkedAt     확인한 날짜 "YYYY-MM-DD" (필수)
  * - ages          추천 연령대 (선택, 여러 개 가능): "10대" | "20대" | "30대" | "40대" | "50대 이상"
