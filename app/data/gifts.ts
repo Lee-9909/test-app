@@ -1125,10 +1125,26 @@ const BASE_GIFTS: GiftSeed[] = [
   },
 ];
 
-/** 사진이 있는 선물 종류 (public/images/gifts/{id}.jpg) */
+/**
+ * 사진이 있는 선물 종류 (public/images/gifts/{id}.jpg, 600×450)
+ * 모두 선물 종류를 보여주는 예시 이미지이며, 실제 판매 상품 사진이 아니다. 출처: public/images/gifts/CREDITS.md
+ */
 const GIFTS_WITH_IMAGE = new Set([
   "earbuds", "perfume", "tumbler", "sneakers", "book", "speaker", "diffuser", "keyboard",
   "coffee", "game-card", "massager", "wallet", "cosmetics", "travel-pouch", "cookware", "smartwatch",
+  // 패션
+  "knit", "coat", "sweatshirt", "pajama", "loafers", "slippers", "shoulder-bag", "crossbody", "backpack",
+  "eco-bag", "jewelry", "muffler", "cap", "watch", "engraved-leather", "custom-ring",
+  // 뷰티
+  "niche-perfume", "skincare-set", "premium-cream", "lip-sun", "body-set", "lip-makeup", "hair-dryer",
+  // 리빙
+  "candle", "tableware", "kitchen-appliance", "mood-light", "side-table", "bedding", "blanket", "custom-illust",
+  // 디지털
+  "instant-camera", "charger", "tablet",
+  // 건강
+  "red-ginseng", "foot-massager", "massage-gun", "yoga-set",
+  // 취미
+  "board-game", "turntable", "diy-kit", "photo-book",
 ]);
 
 // 실제 판매 중인 대표 제품 예시 (가격은 참고용 샘플 값, 확인된 가격 아님)

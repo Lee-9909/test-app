@@ -181,7 +181,12 @@ function GiftPhoto({ gift, className, sizes }: { gift: Gift; className: string; 
   return (
     <div className={`relative overflow-hidden bg-blush ${className}`}>
       {gift.image ? (
-        <Image src={gift.image} alt={gift.name} fill sizes={sizes} className="object-cover" />
+        <>
+          <Image src={gift.image} alt={gift.name} fill sizes={sizes} className="object-cover" />
+          <span className="absolute bottom-2 left-2 rounded bg-black/55 px-1.5 py-px text-[10px] font-medium text-white">
+            예시 이미지
+          </span>
+        </>
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[linear-gradient(135deg,#fff0ed_0%,#fff9f5_100%)]">
           <span aria-hidden className="text-5xl">
