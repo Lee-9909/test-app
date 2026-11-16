@@ -5,12 +5,11 @@
 | 파일 | 원본 | 작성자 | 라이선스 |
 |---|---|---|---|
 | knit.jpg | [Woman holding cashmere.jpg](https://commons.wikimedia.org/wiki/File:Woman_holding_cashmere.jpg) | Adrianrowe | CC BY-SA 4.0 |
-| coat.jpg | [Woman's wool coat, sold by J.S. Graham in Seattle c. 1890.jpg](https://commons.wikimedia.org/wiki/File:Woman%27s_wool_coat,_sold_by_J.S._Graham_in_Seattle_c._1890.jpg) | Joe Mabel | CC BY-SA 4.0 |
+| coat-v2.jpg | [Grey duffle coat in Muji.jpg](https://commons.wikimedia.org/wiki/File:Grey_duffle_coat_in_Muji.jpg) | Peachyeung316 | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) · 2026-11-16 교체, 4:3 여백 추가 |
 | sweatshirt.jpg | [Hoodie m7agar.jpg](https://commons.wikimedia.org/wiki/File:Hoodie_m7agar.jpg) | YoussefTahoun | CC0 |
-| pajama.jpg | [Pyjamas wiki.jpg](https://commons.wikimedia.org/wiki/File:Pyjamas_wiki.jpg) | Janmad | CC BY-SA 2.5 |
+| pajama-v2.jpg | [Woman stood on stairs with pheasant pyjamas on (48356494331).jpg](https://commons.wikimedia.org/wiki/File:Woman_stood_on_stairs_with_pheasant_pyjamas_on_(48356494331).jpg) | Rydale Clothing | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0) · 2026-11-16 교체, 4:3 여백 추가 |
 | loafers.jpg | [Brown JK loafers with 5cm heel (20200202020202).jpg](https://commons.wikimedia.org/wiki/File:Brown_JK_loafers_with_5cm_heel_(20200202020202).jpg) | N509FZ | CC BY-SA 4.0 |
-| slippers.jpg | [2023 Kapcie.jpg](https://commons.wikimedia.org/wiki/File:2023_Kapcie.jpg) | Jacek Halicki | CC BY-SA 4.0 |
-| shoulder-bag.jpg | [Leather handbag by Les cuirs d'Agathe (DSC07738).jpg](https://commons.wikimedia.org/wiki/File:Leather_handbag_by_Les_cuirs_d%27Agathe_(DSC07738).jpg) | Trougnouf (Benoit Brummer), Les cuirs d'Agathe | CC BY 4.0 |
+| slippers-v2.jpg | [Fluffy Shoes.jpg](https://commons.wikimedia.org/wiki/File:Fluffy_Shoes.jpg) | Paolomarco | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) · 2026-11-16 교체 |
 | crossbody.jpg | [DKNY Mini Flap Crossbody W - SS Crossbody R1513004 Kalbsleder taupe (4) (16688909500).jpg](https://commons.wikimedia.org/wiki/File:DKNY_Mini_Flap_Crossbody_W_-_SS_Crossbody_R1513004_Kalbsleder_taupe_(4)_(16688909500).jpg) | SPERA.de Designerschuhe, Taschen und Accessoires from Deutschland | CC BY 2.0 |
 | backpack.jpg | [Plecak Hiker 50 L HiMountain.jpg](https://commons.wikimedia.org/wiki/File:Plecak_Hiker_50_L_HiMountain.jpg) | WrS.tm.pl | CC0 |
 | eco-bag.jpg | [Baghashtag-Kanvas-Bez-Canta.jpg](https://commons.wikimedia.org/wiki/File:Baghashtag-Kanvas-Bez-Canta.jpg) | Efkanakbiyik | CC0 |
@@ -46,3 +45,8 @@
 | custom-illust.jpg | [Day 32 - Artist Khan's old portrait drawing.jpg](https://commons.wikimedia.org/wiki/File:Day_32_-_Artist_Khan%27s_old_portrait_drawing.jpg) | KhanEstes | CC BY-SA 4.0 |
 | photo-book.jpg | [Black and white photo album, Rostov-on-Don, Russia.jpg](https://commons.wikimedia.org/wiki/File:Black_and_white_photo_album,_Rostov-on-Don,_Russia.jpg) | Vyacheslav Argenberg | CC BY 4.0 |
 | custom-ring.jpg | [Silver ring and spaghetti by ASQ.jpg](https://commons.wikimedia.org/wiki/File:Silver_ring_and_spaghetti_by_ASQ.jpg) | W.carter | CC BY 4.0 |
+
+## 사진 없음 (대체 화면 표시)
+
+- shoulder-bag (가죽 숄더백·토트백): 기존 사진이 장식이 강한 빈티지 가방이라 2026-11-16 제거. 사용 조건을 확인할 수 있는 기본형 데일리 가방 사진을 찾지 못함.
+- perfume-discovery (향수 디스커버리 세트): 적합한 사진을 찾지 못함.

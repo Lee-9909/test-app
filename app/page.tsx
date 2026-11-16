@@ -8,6 +8,8 @@ import {
   ANY_CATEGORY,
   BUDGETS,
   BUDGET_RULE_TEXT,
+  MAX_BUDGET_BUDGET_ID,
+  parseMaxBudget,
   CATEGORY_EMOJI,
   CATEGORY_OPTIONS,
   EMPTY_CONDITIONS,
@@ -26,7 +28,6 @@ import {
   getProductLinks,
   getRecommendations,
   isVerifiedProduct,
-  withRo,
   type BudgetFit,
   type Conditions,
   type Gift,
@@ -406,6 +407,11 @@ type CardActions = {
   onToggleSave: (id: string) => void;
 };
 
+/**
+ * 추천 카드. 기본으로는 사진·찜·이름·카테고리·가격·예산 배지·추천 이유 한 문장·구매 연결 버튼만 보여주고,
+ * 예산 설명·일치 조건·확인할 점·브랜드 상품은 "자세히 보기"로 접는다.
+ * 예시 이미지·가격 미확인 같은 표시는 항상 보이는 영역에 둔다.
+ */
 function IdeaCard({
   item,
   badge,
@@ -422,89 +428,114 @@ function IdeaCard({
   onToggle: () => void;
 } & CardActions) {
   const { gift } = item;
-  const productList = <ProductList products={item.products} isSaved={isSaved} onToggleSave={onToggleSave} />;
+  const detailsId = useId();
+  const verified = item.products.find(isVerifiedProduct);
+  const sellerProduct = item.products.find((product) => product.linkType === "seller");
+  const primaryLink = sellerProduct ? getProductLinks(sellerProduct)[0] : getIdeaLink(gift);
+  const primaryName = sellerProduct ? `${sellerProduct.brand} ${sellerProduct.model}` : gift.name;
+
   return (
     <article
       data-gift-id={gift.id}
       className={
         featured
-          ? "grid gap-6 rounded-[22px] border border-coral/30 bg-white p-5 shadow-panel sm:p-7 md:grid-cols-[1fr_1.3fr]"
+          ? "grid gap-5 rounded-[22px] border border-coral/30 bg-white p-4 shadow-panel sm:p-6 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]"
           : "flex flex-col overflow-hidden rounded-[20px] border border-line bg-white shadow-card"
       }
     >
-      <div>
-        <div className="relative">
-          <GiftPhoto
-            gift={gift}
-            sizes={featured ? "(min-width: 768px) 440px, 100vw" : "(min-width: 768px) 360px, 100vw"}
-            className={featured ? "aspect-[4/3] rounded-2xl" : "aspect-[16/10]"}
-          />
-          <span
-            className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-              featured ? "bg-coral text-white" : "bg-white/90 text-ink"
-            }`}
-          >
-            {badge}
-          </span>
-          <SaveButton
-            saved={isSaved(gift.id)}
-            name={gift.name}
-            onToggle={() => onToggleSave(gift.id)}
-            className="absolute right-3 top-3 h-9 w-9 shadow-card"
-          />
-        </div>
-        {featured && (
-          <div className="mt-4 space-y-1.5">
-            <h3 className="text-[22px] font-bold tracking-tight text-ink">{gift.name}</h3>
-            <p className="text-sm text-sub">
-              <GiftKind gift={gift} />
-            </p>
-            <IdeaPrice gift={gift} size="lg" />
-            <BudgetFitBadge fit={item.budgetFit} />
-          </div>
-        )}
+      <div className="relative">
+        <GiftPhoto
+          gift={gift}
+          sizes={featured ? "(min-width: 768px) 440px, 100vw" : "(min-width: 768px) 360px, 100vw"}
+          className={featured ? "aspect-[4/3] rounded-2xl" : "aspect-[16/10]"}
+        />
+        <span
+          className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+            featured ? "bg-coral text-white" : "bg-white/90 text-ink"
+          }`}
+        >
+          {badge}
+        </span>
+        <SaveButton
+          saved={isSaved(gift.id)}
+          name={gift.name}
+          onToggle={() => onToggleSave(gift.id)}
+          className="absolute right-3 top-3 h-9 w-9 shadow-card"
+        />
       </div>
 
-      <div className={featured ? "flex flex-col gap-4" : "flex flex-1 flex-col gap-3 p-5"}>
-        {!featured && (
-          <div className="space-y-1">
-            <h3 className="text-[17px] font-bold tracking-tight text-ink">{gift.name}</h3>
-            <p className="text-xs text-sub/80">
-              <GiftKind gift={gift} />
+      <div className={featured ? "flex min-w-0 flex-col" : "flex flex-1 flex-col p-5"}>
+        <h3
+          className={`line-clamp-2 font-bold leading-snug tracking-tight text-ink ${
+            featured ? "text-[22px]" : "min-h-[2lh] text-[17px]"
+          }`}
+        >
+          {gift.name}
+        </h3>
+        <p className="mt-0.5 text-xs text-sub/80">
+          <GiftKind gift={gift} />
+        </p>
+        <div className="mt-2">
+          <IdeaPrice gift={gift} size={featured ? "lg" : "md"} />
+          {verified && (
+            <p className="text-[13px] text-ink">
+              <span className="mr-1 text-xs text-sub/80">확인 가격</span>
+              {formatWon(verified.price)} ({verified.brand} {verified.model}, {verified.checkedAt} 확인)
             </p>
-            <IdeaPrice gift={gift} />
-            <BudgetFitBadge fit={item.budgetFit} />
-          </div>
-        )}
-        <div className={featured ? "rounded-2xl bg-blush p-5" : ""}>
-          {featured && <p className="mb-1.5 text-[13px] font-semibold text-coral-hover">✨ 추천 이유</p>}
-          <p className={featured ? "text-[15px] leading-7 text-ink" : "text-sm leading-6 text-sub"}>{item.reason}</p>
-        </div>
-        <MatchedConditions item={item} />
-        <Cautions item={item} />
-        <CheckPoints gift={gift} />
-        {(featured || open) && productList}
-        {!featured && open && gift.findAt && (
-          <p className="text-xs text-sub/80">비슷한 상품은 {gift.findAt}에서도 찾아볼 수 있어요.</p>
-        )}
-        <div className={`mt-auto flex gap-2 ${featured ? "flex-col pt-1 sm:flex-row" : ""}`}>
-          <ExternalLink
-            link={getIdeaLink(gift)}
-            name={gift.name}
-            variant="solid"
-            className={featured ? "h-11 flex-1 px-5" : "h-10 flex-1"}
-          />
-          {!featured && item.products.length > 0 && (
-            <button
-              type="button"
-              onClick={onToggle}
-              aria-expanded={open}
-              className="h-10 flex-1 rounded-full border border-line text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
-            >
-              {open ? "접기" : "브랜드 상품 보기"}
-            </button>
           )}
         </div>
+        <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-1.5">
+          <BudgetFitBadge fit={item.budgetFit} />
+          {item.cautions.length > 0 && (
+            <span className="rounded-full bg-line/70 px-2 py-0.5 text-[11px] font-semibold text-sub">확인 필요</span>
+          )}
+        </div>
+        <p
+          className={`mt-2.5 line-clamp-2 leading-6 ${
+            featured ? "text-[15px] text-ink" : "min-h-[2lh] text-sm text-sub"
+          }`}
+        >
+          {item.reason}
+        </p>
+
+        {/* 좁은 카드에서는 구매 연결 버튼을 한 줄 전체로, 넓은 카드에서는 나란히 */}
+        <div className={`mt-auto flex gap-2 pt-4 ${featured ? "flex-col sm:flex-row" : "flex-col"}`}>
+          <ExternalLink
+            link={primaryLink}
+            name={primaryName}
+            variant="solid"
+            className={`h-10 min-w-0 shrink-0 whitespace-nowrap px-3 ${featured ? "sm:flex-1" : ""}`}
+          />
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-expanded={open}
+            aria-controls={detailsId}
+            className={`min-w-0 shrink-0 rounded-full text-sm font-semibold transition-colors ${
+              featured
+                ? "h-10 border border-line px-3 text-ink hover:border-coral/40 hover:bg-blush sm:flex-1"
+                : "h-8 text-sub hover:bg-blush hover:text-ink"
+            }`}
+          >
+            {open ? "접기 ▴" : "자세히 보기 ▾"}
+          </button>
+        </div>
+
+        {open && (
+          <div id={detailsId} className="mt-4 space-y-3 rounded-2xl bg-cream p-4">
+            {item.budgetNote && (
+              <p className="text-[13px] leading-6 text-sub">
+                <span className="font-semibold text-ink">예산 판정 </span>
+                {item.budgetNote}
+              </p>
+            )}
+            <MatchedConditions item={item} />
+            <Cautions item={item} />
+            <CheckPoints gift={gift} />
+            <ProductList products={item.products} isSaved={isSaved} onToggleSave={onToggleSave} />
+            {gift.findAt && <p className="text-xs text-sub/80">비슷한 상품은 {gift.findAt}에서도 찾아볼 수 있어요.</p>}
+          </div>
+        )}
       </div>
     </article>
   );
@@ -581,7 +612,7 @@ function SectionTitle({ title, center = false, children }: { title: string; cent
 
 function HeroIllustration() {
   return (
-    <div aria-hidden className="relative mx-auto aspect-square w-full max-w-[340px] lg:max-w-[380px]">
+    <div aria-hidden className="relative mx-auto aspect-square w-full max-w-[200px] sm:max-w-[240px] md:max-w-[250px] lg:max-w-[270px]">
       <div className="absolute inset-[6%] rounded-full bg-white/70" />
       <div className="absolute inset-[18%] rounded-full bg-blush" />
 
@@ -872,6 +903,9 @@ export default function Home() {
   const [wishlistOpen, setWishlistOpen] = useState(false);
   const [compareOpen, setCompareOpen] = useState(false);
   const [compareSelection, setCompareSelection] = useState<string[]>([]);
+  // "20만원 초과"에서만 보이는 최대 예산 입력 (만원 단위 문자열)
+  const [maxBudgetInput, setMaxBudgetInput] = useState("");
+  const maxBudgetError = conditions.budgetId === MAX_BUDGET_BUDGET_ID ? parseMaxBudget(maxBudgetInput).error : null;
 
   const wishlist = useWishlist();
   const savedItems = useMemo(
@@ -912,8 +946,16 @@ export default function Home() {
     });
   };
 
+  const selectBudget = (budgetId: string) => {
+    update("budgetId", budgetId);
+    // 다른 구간으로 바꾸면 숨겨진 최대 예산 입력을 지워 추천에 영향을 주지 않게 한다
+    if (budgetId !== MAX_BUDGET_BUDGET_ID || conditions.budgetId === MAX_BUDGET_BUDGET_ID) setMaxBudgetInput("");
+  };
+
   /** 조건을 적용해 결과를 다시 계산한다. 다른 입력값은 그대로 유지된다 */
-  const runSearch = (next: Conditions, scroll = true) => {
+  const runSearch = (raw: Conditions, scroll = true) => {
+    const next: Conditions = { ...raw, maxBudget: raw.budgetId === MAX_BUDGET_BUDGET_ID ? raw.maxBudget : null };
+    setMaxBudgetInput(next.maxBudget ? String(next.maxBudget / 10000) : "");
     setConditions(next);
     setSubmitted(next);
     setErrors({});
@@ -933,11 +975,19 @@ export default function Home() {
       first?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
       return;
     }
-    runSearch(conditions);
+    const max = parseMaxBudget(maxBudgetInput);
+    if (conditions.budgetId === MAX_BUDGET_BUDGET_ID && max.error) {
+      const input = document.getElementById("max-budget");
+      input?.scrollIntoView({ behavior: "smooth", block: "center" });
+      input?.focus({ preventScroll: true });
+      return;
+    }
+    runSearch({ ...conditions, maxBudget: max.value });
   };
 
   const handleReset = () => {
     setConditions(EMPTY_CONDITIONS);
+    setMaxBudgetInput("");
     setSubmitted(null);
     setErrors({});
     setAdvancedOpen(false);
@@ -947,7 +997,10 @@ export default function Home() {
   };
 
   const editConditions = () => {
-    if (submitted) setConditions(submitted);
+    if (submitted) {
+      setConditions(submitted);
+      setMaxBudgetInput(submitted.maxBudget ? String(submitted.maxBudget / 10000) : "");
+    }
     const s = submitted;
     if (s && (s.age !== ANY_AGE || s.category !== ANY_CATEGORY || s.interests.length > 0 || s.excludeScent || s.excludeSize)) {
       setAdvancedOpen(true);
@@ -978,7 +1031,7 @@ export default function Home() {
     (conditions.excludeScent ? 1 : 0) +
     (conditions.excludeSize ? 1 : 0);
 
-  const submittedBudget = BUDGETS.find((b) => b.id === submitted?.budgetId);
+  const submittedBudget = results?.budget ?? null;
   const submittedAge = submitted && submitted.age !== ANY_AGE ? submitted.age : null;
   const submittedCategory = submitted && submitted.category !== ANY_CATEGORY ? submitted.category : null;
   const submittedSummary = submitted
@@ -1005,7 +1058,7 @@ export default function Home() {
   const activeWidening = widenings.find((w) => w.id === openWidening);
   const visibleRest = showAllOthers ? rest : rest.slice(0, INITIAL_OTHERS);
   const diagnostics = results?.diagnostics;
-  const nextBudget = results?.nextBudget ?? null;
+  const budgetStep = results?.budgetStep ?? null;
 
   const shortageReasons = diagnostics
     ? [
@@ -1079,17 +1132,17 @@ export default function Home() {
       <main className="flex-1">
         {/* Hero */}
         <section className="bg-[linear-gradient(180deg,#fff0ed_0%,#fff9f5_100%)]">
-          <div className={`${CONTAINER} grid items-center gap-6 pb-14 pt-10 md:grid-cols-[1.2fr_1fr] md:pb-16 md:pt-14`}>
+          <div className={`${CONTAINER} grid items-center gap-4 pb-8 pt-6 md:grid-cols-[1.4fr_1fr] md:gap-6 md:py-8`}>
             <div className="text-center md:text-left">
-              <h1 className="text-[34px] font-bold leading-[1.3] tracking-tight text-ink sm:text-[40px] lg:text-[48px]">
+              <h1 className="text-[30px] font-bold leading-[1.3] tracking-tight text-ink sm:text-[36px] lg:text-[42px]">
                 선물 고민,
                 <br />
                 더 쉽게 해결해보세요
               </h1>
-              <p className="mt-4 text-[15px] leading-7 text-sub sm:text-base">
+              <p className="mt-3 text-[15px] leading-7 text-sub sm:text-base">
                 누구에게, 어떤 날, 얼마 정도인지만 고르면 어울리는 선물을 추천해드려요.
               </p>
-              <div className="mt-8 flex flex-col justify-center gap-2.5 sm:flex-row md:justify-start">
+              <div className="mt-6 flex flex-col justify-center gap-2.5 sm:flex-row md:justify-start">
                 <button
                   type="button"
                   onClick={() => scrollToId("recommend")}
@@ -1111,7 +1164,7 @@ export default function Home() {
         </section>
 
         {/* Recommendation Form */}
-        <section id="recommend" className={`${CONTAINER} scroll-mt-16 pt-12 md:pt-16`}>
+        <section id="recommend" className={`${CONTAINER} scroll-mt-16 pt-8 md:pt-10`}>
           <div className="mx-auto max-w-[760px]">
             <SectionTitle center title="선물 받을 분을 알려주세요" />
             <form
@@ -1150,9 +1203,42 @@ export default function Home() {
                     key={budget.id}
                     label={budget.label}
                     selected={conditions.budgetId === budget.id}
-                    onClick={() => update("budgetId", budget.id)}
+                    onClick={() => selectBudget(budget.id)}
                   />
                 ))}
+                {conditions.budgetId === MAX_BUDGET_BUDGET_ID && (
+                  <div className="mt-1 basis-full rounded-xl bg-cream/70 px-3.5 py-3">
+                    <label htmlFor="max-budget" className="text-[13px] font-semibold text-ink">
+                      최대 예산 <span className="font-normal text-sub/80">(선택)</span>
+                    </label>
+                    <div className="mt-1.5 flex items-center gap-2">
+                      <input
+                        id="max-budget"
+                        type="text"
+                        inputMode="numeric"
+                        autoComplete="off"
+                        placeholder="예: 30"
+                        value={maxBudgetInput}
+                        onChange={(event) => setMaxBudgetInput(event.target.value)}
+                        aria-invalid={Boolean(maxBudgetError)}
+                        aria-describedby="max-budget-help"
+                        className={`h-10 w-28 rounded-xl border bg-white px-3 text-sm text-ink outline-none focus:border-coral ${
+                          maxBudgetError ? "border-coral" : "border-line"
+                        }`}
+                      />
+                      <span className="text-sm text-ink">만원 이하</span>
+                    </div>
+                    {maxBudgetError ? (
+                      <p id="max-budget-help" role="alert" className="mt-1.5 text-[13px] font-medium text-coral-hover">
+                        {maxBudgetError}
+                      </p>
+                    ) : (
+                      <p id="max-budget-help" className="mt-1.5 text-xs text-sub/80">
+                        비워두면 상한 없이 찾아요. 30을 입력하면 20만원 초과~30만원 이하로 추천해요.
+                      </p>
+                    )}
+                  </div>
+                )}
               </Question>
               <Question title="취향" hint="받는 분의 사이즈나 향 취향을 모르면 선택하세요">
                 <Pill
@@ -1314,8 +1400,8 @@ export default function Home() {
                     </ul>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {nextBudget && (
-                      <Pill size="sm" label={`예산을 ${withRo(nextBudget.label)} 바꾸기`} selected={false} onClick={() => refine({ budgetId: nextBudget.id })} />
+                    {budgetStep && (
+                      <Pill size="sm" label={budgetStep.action} selected={false} onClick={() => refine(budgetStep.patch)} />
                     )}
                     {submittedCategory && (
                       <Pill size="sm" label="카테고리 상관없음으로 보기" selected={false} onClick={() => refine({ category: ANY_CATEGORY })} />
@@ -1336,14 +1422,14 @@ export default function Home() {
                   item={best}
                   badge="추천 1"
                   featured
-                  open
-                  onToggle={() => undefined}
+                  open={openDetailId === best.gift.id}
+                  onToggle={() => toggleDetail(best.gift.id)}
                   {...cardActions}
                 />
               )}
               {rest.length > 0 && (
                 <div id="other-results" className="scroll-mt-20 pt-8">
-                  <div className="grid gap-4 md:grid-cols-3">
+                  <div className="grid items-start gap-4 md:grid-cols-3">
                     {visibleRest.map((item, index) => (
                       <IdeaCard
                         key={item.gift.id}
@@ -1374,7 +1460,7 @@ export default function Home() {
                   <p className="mt-1 text-[13px] text-sub">
                     {submittedAge} 추천 선물은 아니지만 나머지 조건(예산 포함)에는 맞는 선물이에요.
                   </p>
-                  <div className="mt-4 grid gap-4 md:grid-cols-3">
+                  <div className="mt-4 grid items-start gap-4 md:grid-cols-3">
                     {ageFallback.map((item) => (
                       <IdeaCard
                         key={item.gift.id}
@@ -1407,7 +1493,7 @@ export default function Home() {
                   {activeWidening && (
                     <div className="mt-5">
                       <p className="mb-3 text-[13px] text-sub">{activeWidening.description}</p>
-                      <div className="grid gap-4 md:grid-cols-3">
+                      <div className="grid items-start gap-4 md:grid-cols-3">
                         {activeWidening.items.map((item) => (
                           <IdeaCard
                             key={item.gift.id}

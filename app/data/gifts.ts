@@ -1188,7 +1188,7 @@ const GIFTS_WITH_IMAGE = new Set([
   "earbuds", "perfume", "tumbler", "sneakers", "book", "speaker", "diffuser", "keyboard",
   "coffee", "game-card", "massager", "wallet", "cosmetics", "travel-pouch", "cookware", "smartwatch",
   // 패션
-  "knit", "coat", "sweatshirt", "pajama", "loafers", "slippers", "shoulder-bag", "crossbody", "backpack",
+  "knit", "coat", "sweatshirt", "pajama", "loafers", "slippers", "crossbody", "backpack",
   "eco-bag", "jewelry", "muffler", "cap", "watch", "engraved-leather", "custom-ring",
   // 뷰티
   "niche-perfume", "skincare-set", "premium-cream", "lip-sun", "body-set", "lip-makeup", "hair-dryer",
@@ -1201,6 +1201,16 @@ const GIFTS_WITH_IMAGE = new Set([
   // 취미
   "board-game", "turntable", "diy-kit", "photo-book",
 ]);
+
+/**
+ * 사진을 교체한 선물은 파일 이름을 바꿔 브라우저·CDN에 남은 예전 사진이 보이지 않게 한다.
+ * (기본 파일 이름은 {id}.jpg)
+ */
+const IMAGE_FILES: Record<string, string> = {
+  coat: "coat-v2.jpg",
+  slippers: "slippers-v2.jpg",
+  pajama: "pajama-v2.jpg",
+};
 
 // 실제 판매 중인 대표 제품 예시 (가격은 참고용 샘플 값, 확인된 가격 아님)
 const PRODUCTS: Record<string, ProductSeed[]> = {
@@ -1426,7 +1436,7 @@ if (process.env.NODE_ENV !== "production") {
 
 export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => {
   const traits = GIFT_TRAITS[gift.id] ?? { scent: "unknown", size: "unknown", checks: [] };
-  const image = GIFTS_WITH_IMAGE.has(gift.id) ? `/images/gifts/${gift.id}.jpg` : undefined;
+  const image = GIFTS_WITH_IMAGE.has(gift.id) ? `/images/gifts/${IMAGE_FILES[gift.id] ?? `${gift.id}.jpg`}` : undefined;
   return {
     ...gift,
     kind: "idea",
@@ -1473,6 +1483,8 @@ export type Conditions = {
   relation: Relation | null;
   occasion: Occasion | null;
   budgetId: string | null;
+  /** "20만원 초과"에서만 쓰는 선택 입력: 최대 예산(원). 다른 구간에서는 무시한다 */
+  maxBudget: number | null;
   age: AgeOption;
   category: CategoryOption;
   interests: Interest[];
@@ -1488,6 +1500,7 @@ export const EMPTY_CONDITIONS: Conditions = {
   relation: null,
   occasion: null,
   budgetId: null,
+  maxBudget: null,
   age: ANY_AGE,
   category: ANY_CATEGORY,
   interests: [],
@@ -1498,14 +1511,16 @@ export const EMPTY_CONDITIONS: Conditions = {
 
 export type AgeFit = "match" | "common" | "miss";
 
-/** fit = 가격(범위)이 예산 안, partial = 일부만 예산 안, none = 예산 밖 */
+/** fit = 가격(범위) 전체가 예산 안, partial = 일부만 예산 안, none = 예산 밖 */
 export type BudgetFit = "fit" | "partial" | "none";
 
 export type Recommendation = {
   gift: Gift;
   score: number;
-  /** 선물의 특징 + 예산 근거 */
+  /** 선물의 특징 한 문장 */
   reason: string;
+  /** 예산 판정 근거 설명 (예산을 고르지 않았으면 null) */
+  budgetNote: string | null;
   /** 실제로 일치한 조건 (예: ["연인", "기념일", "20대", "관심사 패션"]) */
   matchedConditions: string[];
   matchedInterests: Interest[];
@@ -1537,6 +1552,19 @@ export type Diagnostics = {
   outOfBudget: number;
 };
 
+/** 실제 추천에 쓰는 예산 범위 (min 초과 ~ max 이하) */
+export type BudgetWindow = { min: number; max: number; label: string };
+
+/** 결과가 부족할 때 제안하는 "예산 한 단계 넓히기" */
+export type BudgetStep = {
+  /** 버튼 문구 */
+  action: string;
+  /** 넓힌 범위 (현재 예산 범위는 제외) */
+  window: BudgetWindow;
+  /** 조건에 적용할 변경 */
+  patch: Partial<Conditions>;
+};
+
 export type RecommendationResult = {
   /** 선택한 카테고리·예산·제외 조건 안에서 연령대까지 맞춘 추천. 예산 안(fit) → 일부만(partial) 순 */
   matched: Recommendation[];
@@ -1545,8 +1573,10 @@ export type RecommendationResult = {
   /** 후보가 부족할 때 조건을 넓혀서 찾은 추천 (기본 결과와 별도) */
   widenings: Widening[];
   diagnostics: Diagnostics;
-  /** 한 단계 위 예산 (없으면 null) */
-  nextBudget: Budget | null;
+  /** 실제로 적용한 예산 (최대 예산 반영) */
+  budget: BudgetWindow | null;
+  /** 예산을 한 단계 넓히는 제안 (없으면 null) */
+  budgetStep: BudgetStep | null;
 };
 
 /** 기본 결과가 이 수보다 적으면 조건 넓히기를 제안한다 */
@@ -1635,27 +1665,87 @@ export function getIdeaLink(gift: Gift): PurchaseLink {
 
 type PriceWindow = { min: number; max: number; label?: string };
 
-/** 단일 가격이 예산 구간에 드는지 (min 초과 ~ max 이하) */
+/** 실제(단일) 가격이 예산 구간에 드는지: min 초과 ~ max 이하. 정확히 200,000원은 "10~20만원"이다 */
 export function priceInBudget(price: number, budget: PriceWindow): boolean {
   return price > budget.min && price <= budget.max;
 }
 
 /**
- * 가격 범위와 예산의 관계.
- * - 단일 가격(min === max)은 경계 규칙(min 초과 ~ max 이하)을 그대로 따른다.
- * - 범위는 연속 구간으로 보고, 겹치는 길이가 0인 경우(경계 한 점만 닿음)는 겹치지 않는 것으로 본다.
- *   그래서 3~6만원 상품은 "3만원 이하"에 들어가지 않고, "3~5만원"에는 일부만 들어간다.
+ * 참고 가격 범위와 예산의 관계. 범위는 그 안의 모든 가격이 가능한 것으로 본다.
+ * - fit: 범위 안의 모든 가격이 예산 안 (하한은 포함하지 않으므로 범위 최저가 > 예산 하한)
+ *   예) 20~60만원 범위는 정확히 20만원이 "20만원 초과"에 들지 않으므로 fit이 아니다.
+ * - partial: 예산과 겹치는 구간의 길이가 0보다 큼
+ * - none: 겹치지 않거나 경계 한 점만 닿음 (예: 20~60만원 범위와 "10~20만원")
+ * - 범위의 최저·최고가가 같으면 단일 가격으로 보고 priceInBudget 규칙을 따른다.
  */
 export function rangeBudgetFit(range: PriceRange, budget: PriceWindow): BudgetFit {
   if (range.min === range.max) return priceInBudget(range.min, budget) ? "fit" : "none";
-  if (range.min >= budget.min && range.max <= budget.max) return "fit";
+  if (range.min > budget.min && range.max <= budget.max) return "fit";
   const low = Math.max(range.min, budget.min);
   const high = Math.min(range.max, budget.max);
   return high > low ? "partial" : "none";
 }
 
+/** 상품의 예산 판정: 확인된 상품은 확인 가격(단일 가격), 예시 상품은 참고 가격 범위로 판정한다 */
+export function productBudgetFit(product: Product, budget: PriceWindow): BudgetFit {
+  if (isVerified(product)) return priceInBudget(product.price, budget) ? "fit" : "none";
+  return rangeBudgetFit(product.priceRange, budget);
+}
+
 export function giftBudgetFit(gift: Gift, budget: PriceWindow): BudgetFit {
   return rangeBudgetFit({ min: gift.priceMin, max: gift.priceMax }, budget);
+}
+
+/** 참고 범위 중 예산과 겹치는 구간 문구 (예: "20만원 초과~30만원") */
+function overlapText(range: PriceRange, budget: PriceWindow): string {
+  const low = Math.max(range.min, budget.min);
+  const high = Math.min(range.max, budget.max);
+  const lowText = low === budget.min ? `${formatWon(low)} 초과` : formatWon(low);
+  return `${lowText}~${formatWon(high)}`;
+}
+
+/** 예산 판정 설명. 배지(fit/partial)와 같은 판정에서 나온다 */
+export function budgetNoteFor(gift: Gift, budget: BudgetWindow): string | null {
+  const range = { min: gift.priceMin, max: gift.priceMax };
+  const fit = rangeBudgetFit(range, budget);
+  const giftRange = formatPrice(gift);
+  if (fit === "fit") {
+    return `참고 예산(${giftRange}) 전체가 선택한 예산(${budget.label}) 안에 있어요. 실제 가격은 제품마다 달라요.`;
+  }
+  if (fit === "partial") {
+    return `참고 예산(${giftRange}) 중 ${overlapText(range, budget)} 구간만 선택한 예산(${budget.label})에 들어가요. 예산에 맞는 제품인지 가격을 확인해 주세요.`;
+  }
+  return null;
+}
+
+/** "20만원 초과" 구간의 최대 예산 입력 (만원 단위) */
+export const MAX_BUDGET_BUDGET_ID = "over-20";
+const MAX_BUDGET_LIMIT_MAN = 10000;
+
+/**
+ * 최대 예산 입력값(만원 단위 문자열)을 검사한다.
+ * 빈 값은 "상한 없음"(value null), 20만원 이하·숫자가 아닌 값은 오류.
+ */
+export function parseMaxBudget(input: string): { value: number | null; error: string | null } {
+  const text = input.trim().replace(/,/g, "");
+  if (text === "") return { value: null, error: null };
+  if (!/^\d+$/.test(text)) return { value: null, error: "숫자(만원 단위)만 입력해주세요." };
+  const man = Number(text);
+  const floor = BUDGETS.find((b) => b.id === MAX_BUDGET_BUDGET_ID)!.min / 10000;
+  if (man <= floor) return { value: null, error: `${floor}만원보다 큰 금액을 입력해주세요.` };
+  if (man > MAX_BUDGET_LIMIT_MAN) return { value: null, error: `${MAX_BUDGET_LIMIT_MAN.toLocaleString("ko-KR")}만원 이하로 입력해주세요.` };
+  return { value: man * 10000, error: null };
+}
+
+/** 조건에서 실제로 쓸 예산 범위. 최대 예산은 "20만원 초과"를 골랐을 때만 반영한다 */
+export function resolveBudget(conditions: Pick<Conditions, "budgetId" | "maxBudget">): BudgetWindow | null {
+  const budget = BUDGETS.find((b) => b.id === conditions.budgetId);
+  if (!budget) return null;
+  const max = conditions.maxBudget;
+  if (budget.id === MAX_BUDGET_BUDGET_ID && max !== null && Number.isFinite(max) && max > budget.min) {
+    return { min: budget.min, max, label: `${formatWon(budget.min)} 초과~${formatWon(max)} 이하` };
+  }
+  return { min: budget.min, max: budget.max, label: budget.label };
 }
 
 function inCategory(gift: Gift, category: Category | null): boolean {
@@ -1676,7 +1766,7 @@ export function needsTaste(gift: Gift): boolean {
 
 const UNSURE_TASTE_PENALTY = 6;
 
-function rankGifts(pool: Gift[], conditions: Conditions, budget: PriceWindow | null): Recommendation[] {
+function rankGifts(pool: Gift[], conditions: Conditions, budget: BudgetWindow | null): Recommendation[] {
   const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
 
   const scored = pool.map((gift): Recommendation => {
@@ -1702,15 +1792,6 @@ function rankGifts(pool: Gift[], conditions: Conditions, budget: PriceWindow | n
       ...matchedInterests.map((interest) => `관심사 ${interest}`),
     ].filter((value): value is string => Boolean(value));
 
-    // 추천 이유: 선물 자체의 특징 + 실제 가격 근거
-    const parts = [gift.reason];
-    const giftRange = formatPrice(gift);
-    if (budget?.label && budgetFit === "fit") {
-      parts.push(`참고 예산(${giftRange})이 선택한 예산(${budget.label}) 범위 안에 있어요.`);
-    } else if (budget?.label && budgetFit === "partial") {
-      parts.push(`참고 예산(${giftRange}) 중 일부만 ${budget.label}에 들어가요. 예산에 맞는 제품인지 가격을 확인해 주세요.`);
-    }
-
     const cautions: string[] = [];
     if (tastePenalty) {
       cautions.push(
@@ -1726,19 +1807,20 @@ function rankGifts(pool: Gift[], conditions: Conditions, budget: PriceWindow | n
       const ages = productAges(product, gift);
       return (
         (isVerified(product) ? 8 : 0) +
-        (budget && rangeBudgetFit(product.priceRange, budget) === "fit" ? 4 : 0) +
+        (budget && productBudgetFit(product, budget) === "fit" ? 4 : 0) +
         (targetAge && ages?.includes(targetAge) ? 2 : 0) +
         (getKakaoGiftUrl(product) ? 1 : 0)
       );
     };
     const products = gift.products
-      .filter((product) => !budget || rangeBudgetFit(product.priceRange, budget) !== "none")
+      .filter((product) => !budget || productBudgetFit(product, budget) !== "none")
       .sort((a, b) => productRank(b) - productRank(a));
 
     return {
       gift,
       score,
-      reason: parts.join(" "),
+      reason: gift.reason,
+      budgetNote: budget ? budgetNoteFor(gift, budget) : null,
       matchedConditions,
       matchedInterests,
       budgetFit,
@@ -1779,9 +1861,29 @@ function preferAgeFit(items: Recommendation[]): Recommendation[] {
   return [...items.filter((i) => i.ageFit !== "miss"), ...items.filter((i) => i.ageFit === "miss")];
 }
 
-export function getNextBudget(budgetId: string | null): Budget | null {
-  const index = BUDGETS.findIndex((b) => b.id === budgetId);
-  return index >= 0 && index < BUDGETS.length - 1 ? BUDGETS[index + 1] : null;
+/**
+ * 예산을 한 단계 넓히는 제안.
+ * - "20만원 초과"에 최대 예산을 넣었다면: 최대 예산을 지운다 (최대 예산 초과 범위)
+ * - 그 외: 바로 위 구간으로 바꾼다. 마지막 구간이면 없음
+ */
+export function getBudgetStep(conditions: Pick<Conditions, "budgetId" | "maxBudget">): BudgetStep | null {
+  const current = resolveBudget(conditions);
+  if (!current) return null;
+  if (conditions.budgetId === MAX_BUDGET_BUDGET_ID && current.max !== Number.POSITIVE_INFINITY) {
+    return {
+      action: "최대 예산 없이 보기",
+      window: { min: current.max, max: Number.POSITIVE_INFINITY, label: `${formatWon(current.max)} 초과` },
+      patch: { maxBudget: null },
+    };
+  }
+  const index = BUDGETS.findIndex((b) => b.id === conditions.budgetId);
+  const next = index >= 0 && index < BUDGETS.length - 1 ? BUDGETS[index + 1] : null;
+  if (!next) return null;
+  return {
+    action: `예산을 ${withRo(next.label)} 바꾸기`,
+    window: { min: next.min, max: next.max, label: next.label },
+    patch: { budgetId: next.id, maxBudget: null },
+  };
 }
 
 /**
@@ -1792,7 +1894,7 @@ export function getNextBudget(budgetId: string | null): Budget | null {
  * 5) 기본 결과가 MIN_RESULTS보다 적으면 "예산을 조금 늘리면"·"다른 카테고리" 결과를 별도로 제안한다.
  */
 export function getRecommendations(conditions: Conditions, count = 6): RecommendationResult {
-  const budget = BUDGETS.find((b) => b.id === conditions.budgetId) ?? null;
+  const budget = resolveBudget(conditions);
   const category = conditions.category === ANY_CATEGORY ? null : conditions.category;
 
   const categoryPool = GIFTS.filter((gift) => inCategory(gift, category));
@@ -1810,21 +1912,22 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
     Math.max(count - matched.length, 0),
   );
 
-  const nextBudget = getNextBudget(conditions.budgetId);
+  const budgetStep = getBudgetStep(conditions);
   const widenings: Widening[] = [];
   if (matched.length < MIN_RESULTS) {
     const shown = new Set([...matched, ...others].map((item) => item.gift.id));
 
-    if (budget && nextBudget) {
+    if (budget && budgetStep) {
+      const wide = budgetStep.window;
       const widePool = filtered.filter(
-        (gift) => !shown.has(gift.id) && giftBudgetFit(gift, budget) === "none" && giftBudgetFit(gift, nextBudget) !== "none",
+        (gift) => !shown.has(gift.id) && giftBudgetFit(gift, budget) === "none" && giftBudgetFit(gift, wide) !== "none",
       );
-      const items = orderByBudgetFit(preferAgeFit(rankGifts(widePool, conditions, nextBudget))).slice(0, WIDEN_COUNT);
+      const items = orderByBudgetFit(preferAgeFit(rankGifts(widePool, conditions, wide))).slice(0, WIDEN_COUNT);
       if (items.length > 0) {
         widenings.push({
           id: "wider-budget",
-          label: `예산을 조금 늘리면 (${nextBudget.label})`,
-          description: `선택한 예산(${budget.label})을 넘는 선물이에요. 예산을 ${withRo(nextBudget.label)} 늘렸을 때 고를 수 있어요.`,
+          label: `예산을 조금 늘리면 (${wide.label})`,
+          description: `선택한 예산(${budget.label})을 넘는 선물이에요. 예산을 ${withRo(wide.label)} 늘렸을 때 고를 수 있어요.`,
           items,
         });
       }
@@ -1854,7 +1957,8 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
     matched,
     others,
     widenings,
-    nextBudget,
+    budget,
+    budgetStep,
     diagnostics: {
       inCategory: categoryPool.length,
       removedByScent,
