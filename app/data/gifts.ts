@@ -41,10 +41,16 @@ export type Relation = (typeof RELATIONS)[number];
 export type Interest = (typeof INTERESTS)[number];
 export type Occasion = (typeof OCCASIONS)[number];
 
+/**
+ * 예산 구간. 경계 규칙: min 초과 ~ max 이하 (상한 포함, 하한 제외).
+ * 예) 정확히 50,000원은 "3~5만원", 50,001원부터 "5~10만원". 200,000원은 "10~20만원".
+ */
 export type Budget = {
   id: string;
   label: string;
+  /** 이 금액은 포함하지 않는다 (0이면 0원 초과) */
   min: number;
+  /** 이 금액까지 포함한다 */
   max: number;
 };
 
@@ -53,8 +59,19 @@ export const BUDGETS: Budget[] = [
   { id: "3-5", label: "3~5만원", min: 30000, max: 50000 },
   { id: "5-10", label: "5~10만원", min: 50000, max: 100000 },
   { id: "10-20", label: "10~20만원", min: 100000, max: 200000 },
-  { id: "over-20", label: "20만원 이상", min: 200000, max: Number.POSITIVE_INFINITY },
+  { id: "over-20", label: "20만원 초과", min: 200000, max: Number.POSITIVE_INFINITY },
 ];
+
+/** 조사 "(으)로": 받침이 있으면 "으로", 없거나 ㄹ 받침이면 "로" (예: 3~5만원으로, 3만원 이하로) */
+export function withRo(word: string): string {
+  const code = word.charCodeAt(word.length - 1) - 0xac00;
+  if (code < 0 || code > 11171) return `${word}로`;
+  const jong = code % 28;
+  return `${word}${jong === 0 || jong === 8 ? "로" : "으로"}`;
+}
+
+/** 화면에 보여줄 예산 경계 규칙 */
+export const BUDGET_RULE_TEXT = "경계 금액은 아래 구간에 포함돼요. 예: 정확히 5만원은 ‘3~5만원’, 20만원은 ‘10~20만원’";
 
 export const INTEREST_EMOJI: Record<Interest, string> = {
   패션: "👗",
@@ -68,8 +85,23 @@ export const INTEREST_EMOJI: Record<Interest, string> = {
   뷰티: "💄",
 };
 
+/** 향이 있는 제품인지. unknown = 제품마다 달라 데이터만으로 판단할 수 없음 */
+export type ScentInfo = "yes" | "no" | "unknown";
+/** 받는 분의 사이즈(옷·신발·반지 호수·침대 등)를 골라야 하는지. unknown = 제품마다 다름 */
+export type SizeInfo = "required" | "none" | "unknown";
+/** 사진 종류: example = 선물 종류를 보여주는 예시 사진, product = 해당 상품의 실제 사진, none = 사진 없음 */
+export type ImageType = "example" | "product" | "none";
+/** 연결 링크 종류: seller = 실제 판매 페이지, price-compare = 정확한 가격 비교 페이지, search = 검색 결과 */
+export type LinkType = "seller" | "price-compare" | "search";
+
+/**
+ * 선물 아이디어 (예: "캐시미어 니트"). 특정 브랜드·모델이 아니라 선물의 종류다.
+ * 브랜드·모델이 특정된 상품은 products(Product)로 따로 관리한다.
+ */
 export type Gift = {
+  /** 고유 ID (찜·비교 저장에 사용) */
   id: string;
+  kind: "idea";
   name: string;
   emoji: string;
   category: Category;
@@ -87,6 +119,11 @@ export type Gift = {
   popularity: number;
   /** 대표 사진. 없으면 이모지 카드로 표시 */
   image?: string;
+  imageType: ImageType;
+  scent: ScentInfo;
+  size: SizeInfo;
+  /** 선택 전 확인할 점 (기존 고르는 팁(detail)에서 정리한 확인 항목) */
+  checkPoints: string[];
   /** 가격 비교 검색어 (대표 제품이 없을 때 사용) */
   searchKeyword: string;
   /** 이름·문구 각인이나 주문 제작이 가능한 선물 (카테고리가 아니라 태그로만 표시) */
@@ -101,7 +138,13 @@ export type PriceRange = {
   max: number;
 };
 
+/** 브랜드·모델이 특정된 상품 */
 export type Product = {
+  /** 고유 ID: `${giftId}--${브랜드-모델}` */
+  id: string;
+  kind: "product";
+  /** 이 상품이 속한 선물 아이디어 id */
+  giftId: string;
   brand: string;
   model: string;
   /** 색상 (색상만 다른 같은 모델은 한 종류로 센다) */
@@ -124,10 +167,19 @@ export type Product = {
   checkedAt?: string;
   /** 직접 확인한 카카오 선물하기 상품 링크 (https://gift.kakao.com/...) */
   kakaoGiftUrl?: string;
+  /** 상품 사진. 확인된 실제 상품 사진만 넣는다 (지금은 없음) */
+  image?: string;
+  /** 사진 출처·사용 조건 (확인된 경우에만) */
+  imageCredit?: string;
+  imageType: ImageType;
+  linkType: LinkType;
 };
 
-// 대표 가격만 적어두면 가격대·검색 키워드는 자동으로 만들어진다
-export type ProductSeed = Omit<Product, "searchKeyword" | "priceRange"> &
+// 대표 가격만 적어두면 가격대·검색 키워드·ID 등은 자동으로 만들어진다
+export type ProductSeed = Omit<
+  Product,
+  "searchKeyword" | "priceRange" | "id" | "kind" | "giftId" | "imageType" | "linkType"
+> &
   Partial<Pick<Product, "searchKeyword" | "priceRange">>;
 
 /** 카카오 선물하기에서 직접 확인한 상품 (kakao-products.ts에 입력) */
@@ -156,7 +208,10 @@ export const OCCASION_EMOJI: Record<Occasion, string> = {
   크리스마스: "🎄",
 };
 
-type GiftSeed = Omit<Gift, "image" | "products" | "popularity" | "searchKeyword"> & {
+type GiftSeed = Omit<
+  Gift,
+  "kind" | "image" | "imageType" | "scent" | "size" | "checkPoints" | "products" | "popularity" | "searchKeyword"
+> & {
   popularity?: number;
   searchKeyword?: string;
 };
@@ -1231,6 +1286,74 @@ const PRODUCTS: Record<string, ProductSeed[]> = {
   ],
 };
 
+/**
+ * 선물 아이디어별 속성과 선택 전 확인할 점.
+ * - scent: 향이 있는 제품인지 ("향 제품 제외" 필터). 제품마다 다르면 unknown으로 두고 확정하지 않는다.
+ * - size: 받는 분의 사이즈를 골라야 하는지 ("사이즈 선택 없는 선물" 필터). 제품마다 다르면 unknown.
+ * - checks: 기존 고르는 팁(detail)을 확인 항목으로 정리한 것. 확인되지 않은 특징·효능은 넣지 않는다.
+ */
+const GIFT_TRAITS: Record<string, { scent: ScentInfo; size: SizeInfo; checks: string[] }> = {
+  earbuds: { scent: "no", size: "none", checks: ["받는 분 휴대폰과의 연결 호환성", "노이즈 캔슬링 필요 여부와 착용감"] },
+  perfume: { scent: "yes", size: "none", checks: ["좋아하는 향 계열 (모르면 시트러스·머스크 계열이나 미니 세트)"] },
+  tumbler: { scent: "no", size: "none", checks: ["보온·보냉 성능", "세척 편의성"] },
+  sneakers: { scent: "no", size: "required", checks: ["평소 신는 신발 사이즈", "교환이 쉬운 판매처인지"] },
+  book: { scent: "no", size: "none", checks: ["관심 분야", "이미 읽은 책인지"] },
+  speaker: { scent: "no", size: "none", checks: ["야외에서 쓸 경우 방수 기능", "놓을 공간과 어울리는 디자인"] },
+  diffuser: { scent: "yes", size: "none", checks: ["향 취향 (은은한 우디·코튼 계열이 무난)", "병 디자인"] },
+  keyboard: { scent: "no", size: "none", checks: ["타건 소음 (저소음 축 여부)", "무선 연결 지원 여부"] },
+  coffee: { scent: "no", size: "none", checks: ["드리퍼·서버·원두 구성 포함 여부"] },
+  "game-card": { scent: "no", size: "none", checks: ["주로 쓰는 게임 플랫폼 (스팀·닌텐도·플레이스테이션 등)"] },
+  massager: { scent: "no", size: "none", checks: ["무선 충전식 여부", "온열 기능 여부"] },
+  wallet: { scent: "no", size: "none", checks: ["이니셜 각인 서비스 가능 여부"] },
+  cosmetics: { scent: "yes", size: "none", checks: ["향의 세기 (강하지 않은 제품이 무난)", "선물 포장 구성"] },
+  "travel-pouch": { scent: "no", size: "none", checks: ["방수 소재 여부", "크기별 구성"] },
+  cookware: { scent: "no", size: "none", checks: ["인덕션 사용 가능 여부", "코팅 내구성"] },
+  smartwatch: { scent: "no", size: "unknown", checks: ["사용 중인 휴대폰과의 호환성", "필요한 운동 기록 기능"] },
+  knit: { scent: "no", size: "required", checks: ["평소 사이즈와 선호 핏 (정핏·오버핏)", "선호 색상 (베이지·그레이 등 기본색이 무난)"] },
+  coat: { scent: "no", size: "required", checks: ["어깨 너비와 기장", "교환·환불이 쉬운 판매처인지"] },
+  sweatshirt: { scent: "no", size: "required", checks: ["사이즈와 선호 핏", "기모 여부 (입는 계절)"] },
+  pajama: { scent: "no", size: "required", checks: ["사이즈", "소재 (면·모달)와 세탁 후 수축 후기"] },
+  loafers: { scent: "no", size: "required", checks: ["발 사이즈와 발볼"] },
+  slippers: { scent: "no", size: "required", checks: ["발 사이즈", "실내용·실외용 밑창"] },
+  "shoulder-bag": { scent: "no", size: "none", checks: ["노트북·서류 수납 가능 크기", "어깨끈 길이 조절 여부"] },
+  crossbody: { scent: "no", size: "none", checks: ["휴대폰이 들어가는 크기", "평소 옷과 어울리는 색"] },
+  backpack: { scent: "no", size: "none", checks: ["노트북 수납 칸", "가방 무게"] },
+  "eco-bag": { scent: "no", size: "none", checks: ["안쪽 주머니와 지퍼 여부"] },
+  jewelry: { scent: "no", size: "required", checks: ["반지 호수·목걸이 길이", "금속 알레르기 여부와 소재"] },
+  muffler: { scent: "no", size: "none", checks: ["울·캐시미어 혼용 비율", "선호 색·패턴"] },
+  cap: { scent: "no", size: "unknown", checks: ["사이즈 조절 가능 여부"] },
+  watch: { scent: "no", size: "required", checks: ["손목 둘레", "줄 소재 (가죽·메탈) 취향"] },
+  "perfume-discovery": { scent: "yes", size: "none", checks: ["향 취향", "본품 교환권 포함 여부"] },
+  "niche-perfume": { scent: "yes", size: "none", checks: ["평소 쓰는 향을 알고 있는지"] },
+  "skincare-set": { scent: "unknown", size: "none", checks: ["피부 타입 (건성·지성·민감성)", "향 유무 (향이 적은 제품이 무난)"] },
+  "premium-cream": { scent: "unknown", size: "none", checks: ["같은 라인 샘플·미니어처 포함 구성"] },
+  "lip-sun": { scent: "unknown", size: "none", checks: ["선크림 백탁 정도", "립밤 향 유무"] },
+  "body-set": { scent: "yes", size: "none", checks: ["향 취향 (같은 향으로 맞춘 세트인지)"] },
+  "lip-makeup": { scent: "unknown", size: "none", checks: ["평소 쓰는 톤 (웜·쿨)과 색"] },
+  "hair-dryer": { scent: "no", size: "none", checks: ["무게와 소음", "노즐 구성"] },
+  candle: { scent: "yes", size: "none", checks: ["향 취향 (은은한 향)", "워머의 조명 기능"] },
+  tableware: { scent: "no", size: "none", checks: ["식기세척기·전자레인지 사용 가능 여부"] },
+  "kitchen-appliance": { scent: "no", size: "none", checks: ["전압 (220V)과 정격 용량", "주방 색감과 어울리는 색"] },
+  "mood-light": { scent: "no", size: "none", checks: ["밝기·색온도 조절", "충전식 여부"] },
+  "side-table": { scent: "no", size: "unknown", checks: ["놓을 공간의 크기", "집 인테리어 톤"] },
+  bedding: { scent: "no", size: "required", checks: ["침대 사이즈 (SS·Q·K)", "소재 (사계절용 면 등)"] },
+  blanket: { scent: "no", size: "unknown", checks: ["크기", "세탁기 사용 가능 여부"] },
+  "instant-camera": { scent: "no", size: "none", checks: ["전용 필름 가격", "필름을 함께 선물할지"] },
+  charger: { scent: "no", size: "none", checks: ["받는 분 휴대폰의 무선 충전 지원 여부"] },
+  tablet: { scent: "no", size: "none", checks: ["주 용도 (필기·독서·영상)", "화면 크기와 저장 용량"] },
+  "red-ginseng": { scent: "no", size: "none", checks: ["복용 중인 약이 있다면 성분", "섭취 형태 (스틱형 등)"] },
+  "foot-massager": { scent: "no", size: "unknown", checks: ["발 크기에 맞는지", "온열 기능과 강도 조절"] },
+  "massage-gun": { scent: "no", size: "none", checks: ["무게와 소음", "배터리 사용 시간과 헤드 구성"] },
+  "yoga-set": { scent: "no", size: "none", checks: ["매트 두께 (6~10mm)", "미끄럼 방지 여부"] },
+  "board-game": { scent: "no", size: "none", checks: ["플레이 인원수", "한 판에 걸리는 시간"] },
+  turntable: { scent: "no", size: "none", checks: ["스피커 내장 여부", "함께 줄 LP"] },
+  "diy-kit": { scent: "no", size: "none", checks: ["난이도", "완성까지 걸리는 시간"] },
+  "engraved-leather": { scent: "no", size: "none", checks: ["제작 기간 (날짜 여유)", "각인 문구"] },
+  "custom-illust": { scent: "no", size: "none", checks: ["원본 사진 해상도", "수정 횟수와 액자 포함 여부"] },
+  "photo-book": { scent: "no", size: "none", checks: ["사진 장수", "표지 문구"] },
+  "custom-ring": { scent: "no", size: "required", checks: ["반지 호수", "수작업 제작 기간"] },
+};
+
 const PRICE_SPREAD = 0.15;
 
 function priceStep(price: number) {
@@ -1243,13 +1366,26 @@ function isVerified(product: Pick<Product, "checkedAt">): boolean {
   return Boolean(product.checkedAt);
 }
 
-function toProduct(seed: ProductSeed): Product {
+/** 고유 ID용 문자열. 한글·영문·숫자만 남기고 나머지는 "-"로 바꾼다 */
+export function slugify(value: string): string {
+  return value
+    .normalize("NFC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+function toProduct(seed: ProductSeed, giftId: string): Product {
   const { price } = seed;
   const step = priceStep(price);
-  return {
+  const base = {
     ...seed,
+    id: `${giftId}--${slugify(`${seed.brand} ${seed.model}`)}`,
+    kind: "product" as const,
+    giftId,
+    imageType: (seed.image ? "product" : "none") as ImageType,
     searchKeyword: seed.searchKeyword ?? `${seed.brand} ${seed.model}`,
-    // 확인한 상품은 확인 가격 그대로, 예시 상품은 ±15% 참고 범위
+    // 확인한 상품은 확인 가격 그대로, 예시 상품은 ±15% 참고 범위 (화면에는 가격 미확인으로 표시)
     priceRange:
       seed.priceRange ??
       (isVerified(seed)
@@ -1259,15 +1395,15 @@ function toProduct(seed: ProductSeed): Product {
             max: Math.ceil((price * (1 + PRICE_SPREAD)) / step) * step,
           }),
   };
+  return { ...base, linkType: linkTypeOf(base) };
 }
 
 /** 색상만 다른 같은 모델은 하나만 남긴다 (먼저 나온 것 우선) */
 function dedupeModels(products: Product[]): Product[] {
   const seen = new Set<string>();
   return products.filter((product) => {
-    const key = `${product.brand}|${product.model}`.replace(/\s+/g, "").toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (seen.has(product.id)) return false;
+    seen.add(product.id);
     return true;
   });
 }
@@ -1277,6 +1413,9 @@ if (process.env.NODE_ENV !== "production") {
     if (!(SUBCATEGORIES[gift.category] as readonly string[]).includes(gift.subcategory)) {
       console.warn(`[gifts] "${gift.id}"의 소분류 "${gift.subcategory}"가 ${gift.category}에 없어요.`);
     }
+    if (!GIFT_TRAITS[gift.id]) {
+      console.warn(`[gifts] "${gift.id}"의 속성(GIFT_TRAITS)이 없어요. 향·사이즈를 unknown으로 둡니다.`);
+    }
   }
   for (const item of KAKAO_PRODUCTS) {
     if (!BASE_GIFTS.some((gift) => gift.id === item.giftId)) {
@@ -1285,57 +1424,129 @@ if (process.env.NODE_ENV !== "production") {
   }
 }
 
-export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => ({
-  ...gift,
-  popularity: gift.popularity ?? NEW_GIFT_POPULARITY,
-  searchKeyword: gift.searchKeyword ?? gift.name,
-  image: GIFTS_WITH_IMAGE.has(gift.id) ? `/images/gifts/${gift.id}.jpg` : undefined,
-  products: dedupeModels(
-    [
-      // 직접 확인한 카카오 상품을 먼저 두고, 기존 대표 제품을 뒤에 붙인다
-      ...KAKAO_PRODUCTS.filter((item) => item.giftId === gift.id),
-      ...(PRODUCTS[gift.id] ?? []),
-    ].map(toProduct),
-  ),
-}));
+export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => {
+  const traits = GIFT_TRAITS[gift.id] ?? { scent: "unknown", size: "unknown", checks: [] };
+  const image = GIFTS_WITH_IMAGE.has(gift.id) ? `/images/gifts/${gift.id}.jpg` : undefined;
+  return {
+    ...gift,
+    kind: "idea",
+    popularity: gift.popularity ?? NEW_GIFT_POPULARITY,
+    searchKeyword: gift.searchKeyword ?? gift.name,
+    image,
+    // 지금 연결된 사진은 모두 선물 종류를 보여주는 예시 사진 (public/images/gifts/CREDITS.md)
+    imageType: image ? "example" : "none",
+    scent: traits.scent,
+    size: traits.size,
+    checkPoints: traits.checks,
+    products: dedupeModels(
+      [
+        // 직접 확인한 카카오 상품을 먼저 두고, 기존 대표 제품을 뒤에 붙인다
+        ...KAKAO_PRODUCTS.filter((item) => item.giftId === gift.id),
+        ...(PRODUCTS[gift.id] ?? []),
+      ].map((seed) => toProduct(seed, gift.id)),
+    ),
+  };
+});
+
+export type SavedItem =
+  | { id: string; kind: "idea"; gift: Gift }
+  | { id: string; kind: "product"; gift: Gift; product: Product };
+
+const SAVED_ITEM_INDEX = new Map<string, SavedItem>();
+for (const gift of GIFTS) {
+  SAVED_ITEM_INDEX.set(gift.id, { id: gift.id, kind: "idea", gift });
+  for (const product of gift.products) {
+    SAVED_ITEM_INDEX.set(product.id, { id: product.id, kind: "product", gift, product });
+  }
+}
+
+/** 찜·비교에 저장한 ID로 선물 아이디어 또는 상품을 찾는다 */
+export function findSavedItem(id: string): SavedItem | null {
+  return SAVED_ITEM_INDEX.get(id) ?? null;
+}
+
+export function isKnownItemId(id: string): boolean {
+  return SAVED_ITEM_INDEX.has(id);
+}
 
 export type Conditions = {
+  relation: Relation | null;
+  occasion: Occasion | null;
+  budgetId: string | null;
   age: AgeOption;
   category: CategoryOption;
-  relation: Relation | null;
   interests: Interest[];
-  budgetId: string | null;
-  occasion: Occasion | null;
+  /** 취향을 잘 모르겠어요: 사이즈·향 취향 확인이 필요한 선물의 순위를 낮춘다 */
+  unsureTaste: boolean;
+  /** 향 제품 제외 */
+  excludeScent: boolean;
+  /** 사이즈 선택 없는 선물만 */
+  excludeSize: boolean;
+};
+
+export const EMPTY_CONDITIONS: Conditions = {
+  relation: null,
+  occasion: null,
+  budgetId: null,
+  age: ANY_AGE,
+  category: ANY_CATEGORY,
+  interests: [],
+  unsureTaste: false,
+  excludeScent: false,
+  excludeSize: false,
 };
 
 export type AgeFit = "match" | "common" | "miss";
 
+/** fit = 가격(범위)이 예산 안, partial = 일부만 예산 안, none = 예산 밖 */
+export type BudgetFit = "fit" | "partial" | "none";
+
 export type Recommendation = {
   gift: Gift;
   score: number;
+  /** 선물의 특징 + 예산 근거 */
   reason: string;
+  /** 실제로 일치한 조건 (예: ["연인", "기념일", "20대", "관심사 패션"]) */
+  matchedConditions: string[];
   matchedInterests: Interest[];
-  /** 예산 안에 드는 제품만, 연령대·확인 여부 순으로 정렬한 목록 */
+  /** 선택한 예산과의 관계 (예산을 고르지 않았으면 null) */
+  budgetFit: BudgetFit | null;
+  /** 예산과 겹치는 상품만, 확인 여부·연령대 순으로 정렬한 목록 */
   products: Product[];
   /** 선택한 연령대와의 관계 (상관없음이면 "common") */
   ageFit: AgeFit;
+  /** 순위를 낮춘 이유나 추가로 확인할 점 */
+  cautions: string[];
 };
 
 export type Widening = {
-  id: "other-category" | "wider-budget";
-  /** 제안 버튼 문구 (예: "같은 예산에서 다른 카테고리 보기") */
+  id: "wider-budget" | "other-category";
   label: string;
   description: string;
   items: Recommendation[];
 };
 
+export type Diagnostics = {
+  /** 선택한 카테고리 안의 선물 아이디어 수 */
+  inCategory: number;
+  /** 향 제품 제외로 빠진 수 */
+  removedByScent: number;
+  /** 사이즈 선택 필요로 빠진 수 */
+  removedBySize: number;
+  /** 제외 조건 적용 후 예산 밖이라 빠진 수 */
+  outOfBudget: number;
+};
+
 export type RecommendationResult = {
-  /** 선택한 카테고리·예산 안에서 연령대까지 맞춘 추천 (기본 결과) */
+  /** 선택한 카테고리·예산·제외 조건 안에서 연령대까지 맞춘 추천. 예산 안(fit) → 일부만(partial) 순 */
   matched: Recommendation[];
-  /** 같은 카테고리·예산이지만 연령대가 다른 추천 */
+  /** 같은 조건이지만 연령대가 다른 추천 */
   others: Recommendation[];
   /** 후보가 부족할 때 조건을 넓혀서 찾은 추천 (기본 결과와 별도) */
   widenings: Widening[];
+  diagnostics: Diagnostics;
+  /** 한 단계 위 예산 (없으면 null) */
+  nextBudget: Budget | null;
 };
 
 /** 기본 결과가 이 수보다 적으면 조건 넓히기를 제안한다 */
@@ -1358,7 +1569,7 @@ function ageFitOf(gift: Gift, age: TargetAge | null): AgeFit {
 }
 
 /** 직접 입력한 카카오 선물하기 링크가 올바른 주소일 때만 돌려준다 */
-export function getKakaoGiftUrl(product: Product): string | null {
+export function getKakaoGiftUrl(product: Pick<Product, "kakaoGiftUrl">): string | null {
   if (!product.kakaoGiftUrl) return null;
   try {
     const url = new URL(product.kakaoGiftUrl);
@@ -1366,6 +1577,12 @@ export function getKakaoGiftUrl(product: Product): string | null {
   } catch {
     return null;
   }
+}
+
+function linkTypeOf(product: Pick<Product, "kakaoGiftUrl" | "priceCompareUrl">): LinkType {
+  if (getKakaoGiftUrl(product)) return "seller";
+  if (product.priceCompareUrl) return "price-compare";
+  return "search";
 }
 
 export function isVerifiedProduct(product: Product): boolean {
@@ -1385,88 +1602,150 @@ export function formatPriceRange({ min, max }: PriceRange): string {
   return `${formatWon(min)} ~ ${formatWon(max)}`;
 }
 
-const PRICE_COMPARE_SEARCH_URL = "https://search.danawa.com/dsearch.php?query=";
-
-export function getPriceCompareUrl(target: Product | Gift): string {
-  if ("priceCompareUrl" in target && target.priceCompareUrl) return target.priceCompareUrl;
-  return `${PRICE_COMPARE_SEARCH_URL}${encodeURIComponent(target.searchKeyword)}`;
-}
-
 export function formatPrice(gift: Gift): string {
-  return `${formatWon(gift.priceMin)} ~ ${formatWon(gift.priceMax)}`;
+  return formatPriceRange({ min: gift.priceMin, max: gift.priceMax });
 }
 
-type PriceWindow = { min: number; max: number };
+const SEARCH_URL = "https://search.danawa.com/dsearch.php?query=";
 
-/** 경계값 포함: "20만원 이상"이면 200,000원부터 들어간다 */
-function overlaps(range: PriceRange, budget: PriceWindow): boolean {
-  return range.min <= budget.max && range.max >= budget.min;
+/** 검색 결과 링크 (최저가·구매 확정 링크가 아님). 검색어는 URL 인코딩한다 */
+export function getSearchUrl(target: Pick<Product | Gift, "searchKeyword">): string {
+  return `${SEARCH_URL}${encodeURIComponent(target.searchKeyword)}`;
 }
 
-function giftFitsBudget(gift: Gift, budget: PriceWindow): boolean {
-  return overlaps({ min: gift.priceMin, max: gift.priceMax }, budget);
+export type PurchaseLink = { type: LinkType; url: string; label: string };
+
+/**
+ * 상품의 구매 연결 링크. 판매 페이지 → 정확한 가격 비교 페이지 → 검색 결과 순으로 있는 것을 모두 돌려준다.
+ * 검색 결과는 "이 상품 검색하기"로만 표시한다.
+ */
+export function getProductLinks(product: Product): PurchaseLink[] {
+  const links: PurchaseLink[] = [];
+  const seller = getKakaoGiftUrl(product);
+  if (seller) links.push({ type: "seller", url: seller, label: "판매처 보기" });
+  if (product.priceCompareUrl) links.push({ type: "price-compare", url: product.priceCompareUrl, label: "가격 비교하기" });
+  links.push({ type: "search", url: getSearchUrl(product), label: "이 상품 검색하기" });
+  return links;
+}
+
+/** 선물 아이디어의 연결 링크: 같은 종류의 상품 검색 결과 */
+export function getIdeaLink(gift: Gift): PurchaseLink {
+  return { type: "search", url: getSearchUrl(gift), label: "이 종류 상품 찾기" };
+}
+
+type PriceWindow = { min: number; max: number; label?: string };
+
+/** 단일 가격이 예산 구간에 드는지 (min 초과 ~ max 이하) */
+export function priceInBudget(price: number, budget: PriceWindow): boolean {
+  return price > budget.min && price <= budget.max;
+}
+
+/**
+ * 가격 범위와 예산의 관계.
+ * - 단일 가격(min === max)은 경계 규칙(min 초과 ~ max 이하)을 그대로 따른다.
+ * - 범위는 연속 구간으로 보고, 겹치는 길이가 0인 경우(경계 한 점만 닿음)는 겹치지 않는 것으로 본다.
+ *   그래서 3~6만원 상품은 "3만원 이하"에 들어가지 않고, "3~5만원"에는 일부만 들어간다.
+ */
+export function rangeBudgetFit(range: PriceRange, budget: PriceWindow): BudgetFit {
+  if (range.min === range.max) return priceInBudget(range.min, budget) ? "fit" : "none";
+  if (range.min >= budget.min && range.max <= budget.max) return "fit";
+  const low = Math.max(range.min, budget.min);
+  const high = Math.min(range.max, budget.max);
+  return high > low ? "partial" : "none";
+}
+
+export function giftBudgetFit(gift: Gift, budget: PriceWindow): BudgetFit {
+  return rangeBudgetFit({ min: gift.priceMin, max: gift.priceMax }, budget);
 }
 
 function inCategory(gift: Gift, category: Category | null): boolean {
   return !category || gift.category === category;
 }
 
-function rankGifts(pool: Gift[], conditions: Conditions, budget: PriceWindow | null, budgetLabel?: string): Recommendation[] {
+/** 제외 조건을 통과하는지. unknown은 확정하지 않고 남긴다 (화면에서 확인 필요로 표시) */
+export function passesExclusions(gift: Gift, conditions: Pick<Conditions, "excludeScent" | "excludeSize">): boolean {
+  if (conditions.excludeScent && gift.scent === "yes") return false;
+  if (conditions.excludeSize && gift.size === "required") return false;
+  return true;
+}
+
+/** 사이즈나 향 취향을 알아야 고를 수 있는 선물 */
+export function needsTaste(gift: Gift): boolean {
+  return gift.scent === "yes" || gift.size === "required";
+}
+
+const UNSURE_TASTE_PENALTY = 6;
+
+function rankGifts(pool: Gift[], conditions: Conditions, budget: PriceWindow | null): Recommendation[] {
   const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
 
-  const scored = pool.map((gift) => {
+  const scored = pool.map((gift): Recommendation => {
     const matchedInterests = gift.interests.filter((i) => conditions.interests.includes(i));
     const relationOk = conditions.relation ? gift.relations.includes(conditions.relation) : false;
     const occasionOk = conditions.occasion ? gift.occasions.includes(conditions.occasion) : false;
     const ageFit = ageFitOf(gift, targetAge);
-    // 참고 예산의 가운데 값이 예산 안에 있으면 예산 경계에 걸친 선물보다 앞에 둔다
-    const middle = (gift.priceMin + gift.priceMax) / 2;
-    const budgetCore = budget ? middle >= budget.min && middle <= budget.max : false;
+    const budgetFit = budget ? giftBudgetFit(gift, budget) : null;
+    const tastePenalty = conditions.unsureTaste && needsTaste(gift);
 
     const score =
       matchedInterests.length * 3 +
       (relationOk ? 2 : 0) +
       (occasionOk ? 2 : 0) +
       (targetAge ? (ageFit === "match" ? 2 : ageFit === "common" ? 1 : 0) : 0) +
-      (budgetCore ? 2 : 0) +
-      gift.popularity / 100;
+      gift.popularity / 100 -
+      (tastePenalty ? UNSURE_TASTE_PENALTY : 0);
 
-    const parts: string[] = [];
-    if (matchedInterests.length > 0) {
-      parts.push(`${matchedInterests.join("·")}에 관심이 있는 분께 잘 맞아요.`);
+    const matchedConditions = [
+      relationOk && conditions.relation,
+      occasionOk && conditions.occasion,
+      targetAge && ageFit === "match" && targetAge,
+      ...matchedInterests.map((interest) => `관심사 ${interest}`),
+    ].filter((value): value is string => Boolean(value));
+
+    // 추천 이유: 선물 자체의 특징 + 실제 가격 근거
+    const parts = [gift.reason];
+    const giftRange = formatPrice(gift);
+    if (budget?.label && budgetFit === "fit") {
+      parts.push(`참고 예산(${giftRange})이 선택한 예산(${budget.label}) 범위 안에 있어요.`);
+    } else if (budget?.label && budgetFit === "partial") {
+      parts.push(`참고 예산(${giftRange}) 중 일부만 ${budget.label}에 들어가요. 예산에 맞는 제품인지 가격을 확인해 주세요.`);
     }
-    if (relationOk && occasionOk) {
-      parts.push(`${conditions.relation}에게 주는 ${conditions.occasion} 선물로 잘 어울려요.`);
-    } else if (relationOk) {
-      parts.push(`${conditions.relation}에게 선물하기 좋아요.`);
-    } else if (occasionOk) {
-      parts.push(`${conditions.occasion} 선물로 잘 어울려요.`);
-    }
-    if (ageFit === "match" && targetAge) {
-      parts.push(`${targetAge}에게 잘 어울리는 선물이에요.`);
-    }
-    if (budget && budgetLabel) {
-      parts.push(
-        budgetCore
-          ? `예산(${budgetLabel}) 안에서 고를 수 있어요.`
-          : `참고 예산이 ${budgetLabel} 범위에 걸쳐 있어요.`,
+
+    const cautions: string[] = [];
+    if (tastePenalty) {
+      cautions.push(
+        gift.size === "required"
+          ? "사이즈를 알아야 고를 수 있어 순위를 낮췄어요."
+          : "향 취향을 알아야 고를 수 있어 순위를 낮췄어요.",
       );
     }
-    parts.push(gift.reason);
+    if (conditions.excludeScent && gift.scent === "unknown") cautions.push("향이 있는지는 제품마다 달라요. 구매 전 확인해 주세요.");
+    if (conditions.excludeSize && gift.size === "unknown") cautions.push("사이즈 선택이 필요한지는 제품마다 달라요.");
 
     const productRank = (product: Product) => {
       const ages = productAges(product, gift);
       return (
-        (targetAge && ages?.includes(targetAge) ? 4 : 0) +
-        (isVerified(product) ? 2 : 0) +
+        (isVerified(product) ? 8 : 0) +
+        (budget && rangeBudgetFit(product.priceRange, budget) === "fit" ? 4 : 0) +
+        (targetAge && ages?.includes(targetAge) ? 2 : 0) +
         (getKakaoGiftUrl(product) ? 1 : 0)
       );
     };
     const products = gift.products
-      .filter((product) => !budget || overlaps(product.priceRange, budget))
+      .filter((product) => !budget || rangeBudgetFit(product.priceRange, budget) !== "none")
       .sort((a, b) => productRank(b) - productRank(a));
 
-    return { gift, score, reason: parts.join(" "), matchedInterests, products, ageFit };
+    return {
+      gift,
+      score,
+      reason: parts.join(" "),
+      matchedConditions,
+      matchedInterests,
+      budgetFit,
+      products,
+      ageFit,
+      cautions,
+    };
   });
 
   return scored.sort((a, b) => b.score - a.score);
@@ -1489,80 +1768,106 @@ function diversify(items: Recommendation[]): Recommendation[] {
   return [...firsts, ...rest];
 }
 
-/** 연령대가 맞는(또는 공통) 후보를 먼저, 맞지 않는 후보를 뒤에 둔다 */
+/** 예산 안(fit)인 후보를 먼저, 일부만 맞는(partial) 후보를 뒤에 두고 각각 소분류를 섞는다 */
+function orderByBudgetFit(items: Recommendation[]): Recommendation[] {
+  const fit = items.filter((item) => item.budgetFit !== "partial");
+  const partial = items.filter((item) => item.budgetFit === "partial");
+  return [...diversify(fit), ...diversify(partial)];
+}
+
 function preferAgeFit(items: Recommendation[]): Recommendation[] {
   return [...items.filter((i) => i.ageFit !== "miss"), ...items.filter((i) => i.ageFit === "miss")];
 }
 
-function widerBudget(budget: Budget): PriceWindow & { label: string } {
-  const index = BUDGETS.findIndex((b) => b.id === budget.id);
-  const min = BUDGETS[Math.max(index - 1, 0)].min;
-  const max = BUDGETS[Math.min(index + 1, BUDGETS.length - 1)].max;
-  const label =
-    max === Number.POSITIVE_INFINITY
-      ? `${formatWon(min)} 이상`
-      : min === 0
-        ? `${formatWon(max)} 이하`
-        : `${formatWon(min)}~${formatWon(max)}`;
-  return { min, max, label };
+export function getNextBudget(budgetId: string | null): Budget | null {
+  const index = BUDGETS.findIndex((b) => b.id === budgetId);
+  return index >= 0 && index < BUDGETS.length - 1 ? BUDGETS[index + 1] : null;
 }
 
 /**
- * 1) 선택한 카테고리와 예산으로 먼저 거른다 (경계값 포함).
- * 2) 그 안에서 연령대·관계·상황·취향 점수로 정렬하고, 소분류가 골고루 보이도록 섞는다.
- *    연령대 태그가 없는 선물은 모든 연령의 공통 후보로 쓴다.
- * 3) 연령대가 맞지 않는 후보는 "다른 추천"으로 따로 둔다.
- * 4) 기본 결과가 MIN_RESULTS보다 적으면 조건을 넓힌 결과를 별도로 제안한다.
+ * 1) 카테고리·제외 조건으로 거르고, 예산과 겹치지 않는 후보(경계 한 점만 닿는 경우 포함)는 뺀다.
+ * 2) 예산 안(fit) 후보를 먼저, 일부만 맞는(partial) 후보를 뒤에 둔다. 예산 밖 후보는 섞지 않는다.
+ * 3) 그 안에서 관계·목적·연령대·관심사 점수로 정렬한다. 취향을 모르면 사이즈·향 취향이 필요한 선물은 순위를 낮춘다.
+ * 4) 연령대가 맞지 않는 후보는 "다른 연령대 추천"으로 따로 둔다.
+ * 5) 기본 결과가 MIN_RESULTS보다 적으면 "예산을 조금 늘리면"·"다른 카테고리" 결과를 별도로 제안한다.
  */
 export function getRecommendations(conditions: Conditions, count = 6): RecommendationResult {
   const budget = BUDGETS.find((b) => b.id === conditions.budgetId) ?? null;
   const category = conditions.category === ANY_CATEGORY ? null : conditions.category;
 
-  const pool = GIFTS.filter((gift) => inCategory(gift, category) && (!budget || giftFitsBudget(gift, budget)));
-  const ranked = rankGifts(pool, conditions, budget, budget?.label);
+  const categoryPool = GIFTS.filter((gift) => inCategory(gift, category));
+  const removedByScent = conditions.excludeScent ? categoryPool.filter((g) => g.scent === "yes").length : 0;
+  const removedBySize = conditions.excludeSize
+    ? categoryPool.filter((g) => g.size === "required" && !(conditions.excludeScent && g.scent === "yes")).length
+    : 0;
+  const filtered = categoryPool.filter((gift) => passesExclusions(gift, conditions));
+  const pool = filtered.filter((gift) => !budget || giftBudgetFit(gift, budget) !== "none");
 
-  const matched = diversify(ranked.filter((item) => item.ageFit !== "miss")).slice(0, count);
-  const others = diversify(ranked.filter((item) => item.ageFit === "miss")).slice(0, count - matched.length);
+  const ranked = rankGifts(pool, conditions, budget);
+  const matched = orderByBudgetFit(ranked.filter((item) => item.ageFit !== "miss")).slice(0, count);
+  const others = orderByBudgetFit(ranked.filter((item) => item.ageFit === "miss")).slice(
+    0,
+    Math.max(count - matched.length, 0),
+  );
 
+  const nextBudget = getNextBudget(conditions.budgetId);
   const widenings: Widening[] = [];
   if (matched.length < MIN_RESULTS) {
     const shown = new Set([...matched, ...others].map((item) => item.gift.id));
 
-    if (category && budget) {
-      const otherPool = GIFTS.filter(
-        (gift) => gift.category !== category && giftFitsBudget(gift, budget) && !shown.has(gift.id),
+    if (budget && nextBudget) {
+      const widePool = filtered.filter(
+        (gift) => !shown.has(gift.id) && giftBudgetFit(gift, budget) === "none" && giftBudgetFit(gift, nextBudget) !== "none",
       );
-      const items = diversify(preferAgeFit(rankGifts(otherPool, conditions, budget, budget.label))).slice(0, WIDEN_COUNT);
+      const items = orderByBudgetFit(preferAgeFit(rankGifts(widePool, conditions, nextBudget))).slice(0, WIDEN_COUNT);
       if (items.length > 0) {
         widenings.push({
-          id: "other-category",
-          label: "같은 예산에서 다른 카테고리 보기",
-          description: `예산(${budget.label})은 그대로 두고 ${category} 말고 다른 카테고리에서 찾은 선물이에요.`,
+          id: "wider-budget",
+          label: `예산을 조금 늘리면 (${nextBudget.label})`,
+          description: `선택한 예산(${budget.label})을 넘는 선물이에요. 예산을 ${withRo(nextBudget.label)} 늘렸을 때 고를 수 있어요.`,
           items,
         });
       }
     }
 
-    if (budget) {
-      const wide = widerBudget(budget);
-      const widePool = GIFTS.filter(
-        (gift) => inCategory(gift, category) && giftFitsBudget(gift, wide) && !shown.has(gift.id),
+    if (category) {
+      const otherPool = GIFTS.filter(
+        (gift) =>
+          gift.category !== category &&
+          passesExclusions(gift, conditions) &&
+          (!budget || giftBudgetFit(gift, budget) !== "none") &&
+          !shown.has(gift.id),
       );
-      const items = diversify(preferAgeFit(rankGifts(widePool, conditions, wide, wide.label))).slice(0, WIDEN_COUNT);
+      const items = orderByBudgetFit(preferAgeFit(rankGifts(otherPool, conditions, budget))).slice(0, WIDEN_COUNT);
       if (items.length > 0) {
         widenings.push({
-          id: "wider-budget",
-          label: `${category ? `${category}에서 ` : ""}예산 범위 넓히기`,
-          description: `${category ? `${category} 카테고리에서 ` : ""}예산을 ${wide.label}(으)로 넓혀서 찾은 선물이에요.`,
+          id: "other-category",
+          label: "같은 예산에서 다른 카테고리 보기",
+          description: `${budget ? `예산(${budget.label})은 그대로 두고 ` : ""}${category} 말고 다른 카테고리에서 찾은 선물이에요.`,
           items,
         });
       }
     }
   }
 
-  return { matched, others, widenings };
+  return {
+    matched,
+    others,
+    widenings,
+    nextBudget,
+    diagnostics: {
+      inCategory: categoryPool.length,
+      removedByScent,
+      removedBySize,
+      outOfBudget: filtered.length - pool.length,
+    },
+  };
 }
 
-export const POPULAR_GIFTS: Gift[] = [...GIFTS]
+/**
+ * 처음 둘러보기 좋은 기본 선물 아이디어 (판매량·인기 순위가 아님).
+ * popularity는 사이트에서 정한 기본 정렬 가중치다.
+ */
+export const FEATURED_GIFTS: Gift[] = [...GIFTS]
   .sort((a, b) => b.popularity - a.popularity)
   .slice(0, 4);

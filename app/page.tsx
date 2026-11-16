@@ -1,78 +1,65 @@
 "use client";
 
 import Image from "next/image";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import {
   AGE_OPTIONS,
   ANY_AGE,
   ANY_CATEGORY,
   BUDGETS,
+  BUDGET_RULE_TEXT,
   CATEGORY_EMOJI,
   CATEGORY_OPTIONS,
+  EMPTY_CONDITIONS,
+  FEATURED_GIFTS,
   INTERESTS,
   INTEREST_EMOJI,
+  MIN_RESULTS,
   OCCASIONS,
   OCCASION_EMOJI,
-  POPULAR_GIFTS,
   RELATIONS,
   RELATION_EMOJI,
+  findSavedItem,
   formatPrice,
-  formatPriceRange,
-  getKakaoGiftUrl,
-  getPriceCompareUrl,
+  formatWon,
+  getIdeaLink,
+  getProductLinks,
   getRecommendations,
   isVerifiedProduct,
-  type AgeOption,
-  type CategoryOption,
+  withRo,
+  type BudgetFit,
   type Conditions,
   type Gift,
   type Interest,
   type Occasion,
   type Product,
+  type PurchaseLink,
   type Recommendation,
-  type RecommendationResult,
-  type Relation,
+  type SavedItem,
   type Widening,
 } from "./data/gifts";
+import { MAX_COMPARE, toggleCompareId } from "./lib/wishlist";
+import { useWishlist } from "./lib/use-wishlist";
 
 const NAV_ITEMS = [
   { label: "선물 추천", href: "#recommend" },
-  { label: "인기 선물", href: "#popular" },
+  { label: "선물 아이디어", href: "#popular" },
   { label: "상황별 추천", href: "#occasions" },
 ];
-
-// 버튼 문구용 조사 (웃어른에게는 "께")
-const RELATION_PARTICLE: Record<Relation, string> = {
-  친구: "에게",
-  연인: "에게",
-  부모님: "께",
-  형제자매: "에게",
-  직장동료: "에게",
-  선생님: "께",
-};
 
 const MAX_INTERESTS = 3;
 const RESULT_COUNT = 7;
 const INITIAL_OTHERS = 3;
 
-const EMPTY_CONDITIONS: Conditions = {
-  age: ANY_AGE,
-  category: ANY_CATEGORY,
-  relation: null,
-  interests: [],
-  budgetId: null,
-  occasion: null,
-};
-
-const QUICK_RELATIONS: { label: string; value: Relation; emoji: string }[] = [
-  { label: "연인", value: "연인", emoji: "💖" },
-  { label: "친구", value: "친구", emoji: "🤝" },
-  { label: "부모님", value: "부모님", emoji: "🌷" },
-  { label: "직장동료", value: "직장동료", emoji: "💼" },
-  { label: "가족", value: "형제자매", emoji: "🏡" },
+type RequiredField = "relation" | "occasion" | "budgetId";
+const REQUIRED_FIELDS: { key: RequiredField; label: string; message: string }[] = [
+  { key: "relation", label: "누구에게", message: "선물 받을 분을 선택해주세요." },
+  { key: "occasion", label: "선물 목적", message: "선물 목적을 선택해주세요." },
+  { key: "budgetId", label: "예산", message: "예산을 선택해주세요." },
 ];
+const fieldId = (key: RequiredField) => `field-${key}`;
 
-type IconName = "check" | "arrow" | "gift" | "external";
+type IconName = "check" | "arrow" | "gift" | "external" | "heart" | "close";
 
 const OCCASION_CARDS: { occasion: Occasion; text: string }[] = [
   { occasion: "생일", text: "특별한 하루를 위해" },
@@ -84,19 +71,15 @@ const OCCASION_CARDS: { occasion: Occasion; text: string }[] = [
 ];
 
 const STEPS = [
-  { title: "조건 선택", text: "나이, 관계, 취향, 예산을 골라요." },
-  { title: "추천 확인", text: "추천 이유와 가격을 비교해요." },
-  { title: "선물 선택", text: "마음에 드는 선물을 골라요." },
+  { title: "조건 선택", text: "누구에게, 어떤 날, 얼마 정도인지 골라요." },
+  { title: "추천 확인", text: "추천 이유와 확인할 점을 살펴봐요." },
+  { title: "찜하고 비교", text: "마음에 드는 선물을 찜해서 비교해요." },
 ];
 
 const CONTAINER = "mx-auto w-full max-w-[1160px] px-5 sm:px-8";
 
 function scrollToId(id: string) {
   document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-function openPriceCompare(target: Product | Gift) {
-  window.open(getPriceCompareUrl(target), "_blank", "noopener,noreferrer");
 }
 
 const ICON_PATHS: Record<IconName, ReactNode> = {
@@ -114,14 +97,16 @@ const ICON_PATHS: Record<IconName, ReactNode> = {
       <path d="M3 9h18M12 9v11M12 9c-1.5-3-5-3.5-5-1.5S10 9 12 9Zm0 0c1.5-3 5-3.5 5-1.5S14 9 12 9Z" />
     </>
   ),
+  heart: <path d="M12 19.5s-7-4.3-7-9.3A3.9 3.9 0 0 1 12 8a3.9 3.9 0 0 1 7 2.2c0 5-7 9.3-7 9.3Z" />,
+  close: <path d="m6 6 12 12M18 6 6 18" />,
 };
 
-function Icon({ name, className = "h-5 w-5" }: { name: IconName; className?: string }) {
+function Icon({ name, className = "h-5 w-5", filled = false }: { name: IconName; className?: string; filled?: boolean }) {
   return (
     <svg
       aria-hidden
       viewBox="0 0 24 24"
-      fill="none"
+      fill={filled ? "currentColor" : "none"}
       stroke="currentColor"
       strokeWidth={1.7}
       strokeLinecap="round"
@@ -177,32 +162,47 @@ function Pill({ label, selected, onClick, size = "md", emoji }: PillProps) {
   );
 }
 
+/** 선물 아이디어 사진. 사진이 없거나 불러오지 못하면 같은 비율의 대체 화면을 보여준다 */
 function GiftPhoto({ gift, className, sizes }: { gift: Gift; className: string; sizes: string }) {
+  const [failed, setFailed] = useState(false);
+  const showImage = gift.image && !failed;
   return (
     <div className={`relative overflow-hidden bg-blush ${className}`}>
-      {gift.image ? (
+      {showImage ? (
         <>
-          <Image src={gift.image} alt={gift.name} fill sizes={sizes} className="object-cover" />
-          <span className="absolute bottom-2 left-2 rounded bg-black/55 px-1.5 py-px text-[10px] font-medium text-white">
-            예시 이미지
-          </span>
+          <Image
+            src={gift.image!}
+            alt={`${gift.name} 예시 이미지`}
+            fill
+            sizes={sizes}
+            className="object-cover"
+            onError={() => setFailed(true)}
+          />
+          {gift.imageType === "example" && (
+            <span className="absolute bottom-2 left-2 rounded bg-black/55 px-1.5 py-px text-[10px] font-medium text-white">
+              예시 이미지
+            </span>
+          )}
         </>
       ) : (
-        <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[linear-gradient(135deg,#fff0ed_0%,#fff9f5_100%)]">
+        <div
+          role="img"
+          aria-label={`${gift.name} ${failed ? "사진을 불러오지 못했어요" : "사진 없음"}`}
+          className="flex h-full w-full flex-col items-center justify-center gap-1 bg-[linear-gradient(135deg,#fff0ed_0%,#fff9f5_100%)]"
+        >
           <span aria-hidden className="text-5xl">
             {gift.emoji}
           </span>
-          <span className="text-xs font-medium text-sub/80">{gift.subcategory}</span>
+          <span className="text-xs font-medium text-sub/80">{failed ? "사진을 불러오지 못했어요" : gift.subcategory}</span>
         </div>
       )}
     </div>
   );
 }
 
-function GiftKind({ gift, withName }: { gift: Gift; withName: boolean }) {
+function GiftKind({ gift }: { gift: Gift }) {
   return (
     <>
-      {withName && `${gift.name} · `}
       {gift.category} › {gift.subcategory}
       {gift.custom && (
         <span className="ml-1.5 rounded bg-blush px-1.5 py-px text-[10px] font-medium text-coral-hover">맞춤제작</span>
@@ -211,45 +211,103 @@ function GiftKind({ gift, withName }: { gift: Gift; withName: boolean }) {
   );
 }
 
-function ProductName({ product, size = "md" }: { product: Product; size?: "lg" | "md" }) {
+function ExternalLink({
+  link,
+  name,
+  variant = "outline",
+  className = "",
+}: {
+  link: PurchaseLink;
+  name: string;
+  variant?: "solid" | "outline" | "text";
+  className?: string;
+}) {
+  const style =
+    variant === "solid"
+      ? "bg-coral text-white hover:bg-coral-hover"
+      : variant === "outline"
+        ? "border border-line bg-white text-ink hover:border-coral/40 hover:bg-blush"
+        : "text-coral-hover hover:bg-blush";
   return (
-    <div>
-      <p className="text-xs font-medium text-sub/80">
-        {product.brand}
-        {!isVerifiedProduct(product) && (
-          <span className="ml-1.5 rounded bg-line/70 px-1.5 py-px text-[10px] font-medium text-sub">예시 상품</span>
-        )}
-      </p>
-      <h3 className={`font-bold leading-snug tracking-tight text-ink ${size === "lg" ? "text-[22px]" : "text-[17px]"}`}>
-        {product.model}
-      </h3>
-    </div>
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-link-type={link.type}
+      aria-label={`${name} ${link.label} (새 탭)`}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition-colors ${style} ${className}`}
+    >
+      {link.label}
+      <Icon name="external" className="h-3.5 w-3.5" />
+    </a>
   );
 }
 
-function ProductOptions({ products }: { products: Product[] }) {
-  if (products.length === 0) return null;
+function SaveButton({
+  saved,
+  name,
+  onToggle,
+  className = "",
+}: {
+  saved: boolean;
+  name: string;
+  onToggle: () => void;
+  className?: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-pressed={saved}
+      aria-label={saved ? `${name} 찜 해제` : `${name} 찜하기`}
+      className={`flex items-center justify-center rounded-full transition-colors ${
+        saved ? "bg-coral text-white" : "bg-white/90 text-sub hover:text-coral"
+      } ${className}`}
+    >
+      <Icon name="heart" filled={saved} className="h-[18px] w-[18px]" />
+    </button>
+  );
+}
+
+const BUDGET_FIT_TEXT: Record<Exclude<BudgetFit, "none">, string> = {
+  fit: "참고 예산이 선택한 예산 안",
+  partial: "일부 제품만 예산에 맞아요",
+};
+
+function BudgetFitBadge({ fit }: { fit: BudgetFit | null }) {
+  if (!fit || fit === "none") return null;
+  return (
+    <span
+      className={`inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+        fit === "fit" ? "bg-blush text-coral-hover" : "bg-apricot/25 text-ink"
+      }`}
+    >
+      {BUDGET_FIT_TEXT[fit]}
+    </span>
+  );
+}
+
+function IdeaPrice({ gift, size = "md" }: { gift: Gift; size?: "lg" | "md" }) {
+  return (
+    <p className={`font-bold text-ink ${size === "lg" ? "text-lg" : "text-[15px]"}`}>
+      <span className="mr-1.5 text-xs font-medium text-sub/80">참고 예산</span>
+      {formatPrice(gift)}
+    </p>
+  );
+}
+
+function CheckPoints({ gift, title = "선택 전 확인할 점" }: { gift: Gift; title?: string }) {
+  if (gift.checkPoints.length === 0) return null;
   return (
     <div>
-      <p className="mb-2 text-[13px] font-semibold text-ink">비슷한 선택지</p>
-      <ul className="divide-y divide-line rounded-xl border border-line bg-white">
-        {products.map((product) => (
-          <li key={product.model} className="flex items-center justify-between gap-3 px-3.5 py-2.5 text-sm">
-            <span className="min-w-0 truncate">
-              <span className="text-sub/80">{product.brand}</span>{" "}
-              <span className="font-medium text-ink">{product.model}</span>
+      <p className="mb-1 text-[13px] font-semibold text-ink">{title}</p>
+      <ul className="space-y-0.5 text-[13px] leading-6 text-sub">
+        {gift.checkPoints.map((point) => (
+          <li key={point} className="flex gap-1.5">
+            <span aria-hidden className="text-coral">
+              ·
             </span>
-            <span className="flex shrink-0 items-center gap-2">
-              <span className="text-[13px] font-semibold text-ink">{formatPriceRange(product.priceRange)}</span>
-              <button
-                type="button"
-                onClick={() => openPriceCompare(product)}
-                aria-label={`${product.brand} ${product.model} 가격 비교하기 (새 탭)`}
-                className="flex h-7 w-7 items-center justify-center rounded-full text-sub transition-colors hover:bg-blush hover:text-coral"
-              >
-                <Icon name="external" className="h-3.5 w-3.5" />
-              </button>
-            </span>
+            {point}
           </li>
         ))}
       </ul>
@@ -257,109 +315,246 @@ function ProductOptions({ products }: { products: Product[] }) {
   );
 }
 
-function EstimatedPrice({ item, size = "md" }: { item: Recommendation; size?: "lg" | "md" }) {
-  const main = item.products[0];
-  const verified = main && isVerifiedProduct(main);
+function ProductPriceText({ product }: { product: Product }) {
+  if (isVerifiedProduct(product)) {
+    return (
+      <span className="text-[13px] font-semibold text-ink">
+        {formatWon(product.price)}
+        <span className="ml-1 text-[11px] font-normal text-sub/80">({product.checkedAt} 확인 가격)</span>
+      </span>
+    );
+  }
+  return <span className="text-xs text-sub/80">가격 미확인</span>;
+}
+
+/** 브랜드·모델이 특정된 상품 목록. 확인되지 않은 가격은 보여주지 않는다 */
+function ProductList({
+  products,
+  isSaved,
+  onToggleSave,
+}: {
+  products: Product[];
+  isSaved: (id: string) => boolean;
+  onToggleSave: (id: string) => void;
+}) {
+  if (products.length === 0) return null;
   return (
-    <p className={`mt-2 font-bold text-ink ${size === "lg" ? "text-lg" : "text-[15px]"}`}>
-      <span className="mr-1.5 text-xs font-medium text-sub/80">{verified ? `${main.checkedAt} 확인 가격` : "참고 예산"}</span>
-      {main ? formatPriceRange(main.priceRange) : formatPrice(item.gift)}
+    <div>
+      <p className="mb-1 text-[13px] font-semibold text-ink">브랜드 상품 예시</p>
+      <p className="mb-2 text-xs text-sub/80">실제 판매 중인 모델 예시예요. 가격과 판매 상태는 연결된 페이지에서 확인해 주세요.</p>
+      <ul className="divide-y divide-line rounded-xl border border-line bg-white">
+        {products.map((product) => {
+          const name = `${product.brand} ${product.model}`;
+          return (
+            <li key={product.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5 text-sm">
+              <span className="min-w-0 flex-1">
+                <span className="block text-xs text-sub/80">
+                  {product.brand}
+                  <span className="ml-1.5 rounded bg-line/70 px-1.5 py-px text-[10px] font-medium text-sub">
+                    {isVerifiedProduct(product) ? "확인된 상품" : "예시 상품"}
+                  </span>
+                </span>
+                <span className="block font-medium text-ink">{product.model}</span>
+                <ProductPriceText product={product} />
+              </span>
+              <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+                {getProductLinks(product).map((link) => (
+                  <ExternalLink key={link.type} link={link} name={name} variant="text" className="h-8 px-2.5 text-[13px]" />
+                ))}
+                <SaveButton
+                  saved={isSaved(product.id)}
+                  name={name}
+                  onToggle={() => onToggleSave(product.id)}
+                  className="h-8 w-8 border border-line"
+                />
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+function MatchedConditions({ item }: { item: Recommendation }) {
+  if (item.matchedConditions.length === 0) return null;
+  return (
+    <p className="flex flex-wrap items-center gap-1.5 text-xs">
+      <span className="text-sub/80">선택 조건과 일치</span>
+      {item.matchedConditions.map((condition) => (
+        <span key={condition} className="rounded-full bg-blush px-2 py-0.5 font-medium text-coral-hover">
+          {condition}
+        </span>
+      ))}
     </p>
   );
 }
 
-function PriceCompareButton({ item, className }: { item: Recommendation; className: string }) {
-  const main = item.products[0];
-  const target = main ?? item.gift;
-  const name = main ? `${main.brand} ${main.model}` : item.gift.name;
+function Cautions({ item }: { item: Recommendation }) {
+  if (item.cautions.length === 0) return null;
   return (
-    <button
-      type="button"
-      onClick={() => openPriceCompare(target)}
-      aria-label={`${name} 가격 비교하기 (새 탭)`}
-      className={`inline-flex items-center justify-center gap-1.5 rounded-full bg-coral text-sm font-semibold text-white transition-colors hover:bg-coral-hover ${className}`}
+    <ul className="space-y-0.5 text-xs leading-5 text-sub">
+      {item.cautions.map((caution) => (
+        <li key={caution}>⚠️ {caution}</li>
+      ))}
+    </ul>
+  );
+}
+
+type CardActions = {
+  isSaved: (id: string) => boolean;
+  onToggleSave: (id: string) => void;
+};
+
+function IdeaCard({
+  item,
+  badge,
+  featured = false,
+  open,
+  onToggle,
+  isSaved,
+  onToggleSave,
+}: {
+  item: Recommendation;
+  badge: string;
+  featured?: boolean;
+  open: boolean;
+  onToggle: () => void;
+} & CardActions) {
+  const { gift } = item;
+  const productList = <ProductList products={item.products} isSaved={isSaved} onToggleSave={onToggleSave} />;
+  return (
+    <article
+      data-gift-id={gift.id}
+      className={
+        featured
+          ? "grid gap-6 rounded-[22px] border border-coral/30 bg-white p-5 shadow-panel sm:p-7 md:grid-cols-[1fr_1.3fr]"
+          : "flex flex-col overflow-hidden rounded-[20px] border border-line bg-white shadow-card"
+      }
     >
-      가격 비교하기
-      <Icon name="external" className="h-3.5 w-3.5" />
-    </button>
+      <div>
+        <div className="relative">
+          <GiftPhoto
+            gift={gift}
+            sizes={featured ? "(min-width: 768px) 440px, 100vw" : "(min-width: 768px) 360px, 100vw"}
+            className={featured ? "aspect-[4/3] rounded-2xl" : "aspect-[16/10]"}
+          />
+          <span
+            className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+              featured ? "bg-coral text-white" : "bg-white/90 text-ink"
+            }`}
+          >
+            {badge}
+          </span>
+          <SaveButton
+            saved={isSaved(gift.id)}
+            name={gift.name}
+            onToggle={() => onToggleSave(gift.id)}
+            className="absolute right-3 top-3 h-9 w-9 shadow-card"
+          />
+        </div>
+        {featured && (
+          <div className="mt-4 space-y-1.5">
+            <h3 className="text-[22px] font-bold tracking-tight text-ink">{gift.name}</h3>
+            <p className="text-sm text-sub">
+              <GiftKind gift={gift} />
+            </p>
+            <IdeaPrice gift={gift} size="lg" />
+            <BudgetFitBadge fit={item.budgetFit} />
+          </div>
+        )}
+      </div>
+
+      <div className={featured ? "flex flex-col gap-4" : "flex flex-1 flex-col gap-3 p-5"}>
+        {!featured && (
+          <div className="space-y-1">
+            <h3 className="text-[17px] font-bold tracking-tight text-ink">{gift.name}</h3>
+            <p className="text-xs text-sub/80">
+              <GiftKind gift={gift} />
+            </p>
+            <IdeaPrice gift={gift} />
+            <BudgetFitBadge fit={item.budgetFit} />
+          </div>
+        )}
+        <div className={featured ? "rounded-2xl bg-blush p-5" : ""}>
+          {featured && <p className="mb-1.5 text-[13px] font-semibold text-coral-hover">✨ 추천 이유</p>}
+          <p className={featured ? "text-[15px] leading-7 text-ink" : "text-sm leading-6 text-sub"}>{item.reason}</p>
+        </div>
+        <MatchedConditions item={item} />
+        <Cautions item={item} />
+        <CheckPoints gift={gift} />
+        {(featured || open) && productList}
+        {!featured && open && gift.findAt && (
+          <p className="text-xs text-sub/80">비슷한 상품은 {gift.findAt}에서도 찾아볼 수 있어요.</p>
+        )}
+        <div className={`mt-auto flex gap-2 ${featured ? "flex-col pt-1 sm:flex-row" : ""}`}>
+          <ExternalLink
+            link={getIdeaLink(gift)}
+            name={gift.name}
+            variant="solid"
+            className={featured ? "h-11 flex-1 px-5" : "h-10 flex-1"}
+          />
+          {!featured && item.products.length > 0 && (
+            <button
+              type="button"
+              onClick={onToggle}
+              aria-expanded={open}
+              className="h-10 flex-1 rounded-full border border-line text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
+            >
+              {open ? "접기" : "브랜드 상품 보기"}
+            </button>
+          )}
+        </div>
+      </div>
+    </article>
   );
 }
 
-function ProductNote({ product }: { product: Product }) {
-  if (!product.recommendReason && !product.source && !product.checkedAt) return null;
-  return (
-    <div className="rounded-xl border border-line bg-white px-3.5 py-3 text-[13px] leading-6 text-sub">
-      {product.recommendReason && (
-        <p>
-          <span className="font-semibold text-ink">직접 확인한 상품</span> · {product.recommendReason}
-        </p>
-      )}
-      {(product.source || product.checkedAt) && (
-        <p className="text-xs text-sub/80">
-          참고: {[product.source, product.checkedAt && `${product.checkedAt} 확인`].filter(Boolean).join(" · ")}
-        </p>
-      )}
-    </div>
-  );
-}
-
-function KakaoGiftLink({ product }: { product: Product }) {
-  const url = getKakaoGiftUrl(product);
-  if (!url) return null;
-  return (
-    <div>
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        aria-label={`${product.brand} ${product.model} 카카오 선물하기에서 보기 (새 탭)`}
-        className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-full border border-coral/40 bg-white text-sm font-semibold text-coral-hover transition-colors hover:bg-blush"
-      >
-        카카오 선물하기에서 보기
-        <Icon name="external" className="h-3.5 w-3.5" />
-      </a>
-      <p className="mt-1.5 text-center text-xs text-sub/80">현재 가격과 구매 가능 여부는 연결된 페이지에서 확인해 주세요.</p>
-    </div>
-  );
-}
-
-function ProductExtras({ product }: { product?: Product }) {
-  if (!product) return null;
-  const hasNote = Boolean(product.recommendReason || product.source || product.checkedAt);
-  const hasLink = Boolean(getKakaoGiftUrl(product));
-  if (!hasNote && !hasLink) return null;
-  return (
-    <div className="mt-4 space-y-3">
-      <ProductNote product={product} />
-      <KakaoGiftLink product={product} />
-    </div>
-  );
-}
-
-function Question({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+function Question({
+  id,
+  title,
+  hint,
+  required = false,
+  error,
+  children,
+}: {
+  id?: string;
+  title: string;
+  hint?: string;
+  required?: boolean;
+  error?: string;
+  children: ReactNode;
+}) {
   const labelId = useId();
+  const errorId = useId();
   return (
-    <div role="group" aria-labelledby={labelId} className="border-t border-line py-5 first:border-t-0 first:pt-0">
-      <div className="mb-3 flex items-baseline gap-2">
+    <div
+      id={id}
+      role="group"
+      aria-labelledby={labelId}
+      aria-describedby={error ? errorId : undefined}
+      className="scroll-mt-24 border-t border-line py-5 first:border-t-0 first:pt-0"
+    >
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <span id={labelId} className="text-[15px] font-semibold text-ink">
           {title}
+          {required && (
+            <>
+              <span aria-hidden className="ml-0.5 text-coral">
+                *
+              </span>
+              <span className="sr-only">(필수)</span>
+            </>
+          )}
         </span>
         {hint && <span className="text-xs text-sub/80">{hint}</span>}
       </div>
       <div className="flex flex-wrap gap-2">{children}</div>
-    </div>
-  );
-}
-
-function QuickGroup({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  const labelId = useId();
-  return (
-    <div role="group" aria-labelledby={labelId} className="py-6 sm:py-7">
-      <h2 id={labelId} className="text-lg font-bold tracking-tight text-ink sm:text-[19px]">
-        {title}
-      </h2>
-      <p className="mt-1 text-[13px] text-sub/80 sm:text-sm">{description}</p>
-      <div className="mt-4 flex flex-wrap gap-2.5">{children}</div>
+      {error && (
+        <p id={errorId} role="alert" className="mt-2 text-[13px] font-medium text-coral-hover">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -377,7 +572,7 @@ function FooterColumn({ title, children }: { title: string; children: ReactNode 
 
 function SectionTitle({ title, center = false, children }: { title: string; center?: boolean; children?: ReactNode }) {
   return (
-    <div className={`mb-7 flex items-end gap-4 ${center ? "justify-center text-center" : "justify-between"}`}>
+    <div className={`mb-7 flex flex-wrap items-end gap-x-4 gap-y-2 ${center ? "justify-center text-center" : "justify-between"}`}>
       <h2 className="text-2xl font-bold tracking-tight text-ink sm:text-[28px]">{title}</h2>
       {children}
     </div>
@@ -419,194 +614,292 @@ function HeroIllustration() {
         ✨
       </span>
 
-      {/* Match chip */}
+      {/* Chip */}
       <div className="absolute bottom-[8%] right-[8%] flex items-center gap-1.5 rounded-full border border-line bg-white py-1.5 pl-1.5 pr-3 shadow-card">
         <span className="flex h-6 w-6 items-center justify-center rounded-full bg-coral text-white">
           <Icon name="check" className="h-3.5 w-3.5" />
         </span>
-        <span className="text-[11px] font-semibold text-ink">취향 일치 98%</span>
+        <span className="text-[11px] font-semibold text-ink">조건에 맞춰 추천</span>
       </div>
     </div>
   );
 }
 
-function InterestTags({ item }: { item: Recommendation }) {
+function SavedThumb({ item }: { item: SavedItem }) {
+  if (item.kind === "idea") {
+    return <GiftPhoto gift={item.gift} sizes="96px" className="aspect-[4/3] w-20 shrink-0 rounded-xl" />;
+  }
   return (
-    <div className="flex flex-wrap gap-1.5">
-      {item.gift.interests.map((interest) => (
-        <span
-          key={interest}
-          className={`rounded-full px-2 py-0.5 text-xs ${
-            item.matchedInterests.includes(interest)
-              ? "bg-blush font-medium text-coral-hover"
-              : "bg-line/60 text-sub"
-          }`}
-        >
-          #{interest}
-        </span>
-      ))}
+    <div className="flex aspect-[4/3] w-20 shrink-0 items-center justify-center rounded-xl bg-cream text-center text-[10px] leading-tight text-sub/80">
+      상품 사진
+      <br />
+      없음
     </div>
   );
 }
 
-function GiftTips({ gift }: { gift: Gift }) {
-  return (
-    <div className="text-sm leading-6 text-sub">
-      <p className="mb-0.5 font-semibold text-ink">💡 고르는 팁</p>
-      <p>{gift.detail}</p>
-      <p className="mt-1.5 text-xs text-sub/80">
-        추천 연령: {gift.ages ? gift.ages.join(", ") : "모든 연령"}
-        {gift.findAt && ` · 비슷한 상품은 ${gift.findAt}에서도 찾아볼 수 있어요`}
-      </p>
-    </div>
-  );
+function savedName(item: SavedItem) {
+  return item.kind === "idea" ? item.gift.name : `${item.product.brand} ${item.product.model}`;
 }
 
-function GiftDetail({ item }: { item: Recommendation }) {
-  return (
-    <div className="space-y-4 rounded-2xl bg-cream p-4">
-      <ProductOptions products={item.products.slice(1)} />
-      <GiftTips gift={item.gift} />
-    </div>
-  );
+function SavedPrice({ item }: { item: SavedItem }) {
+  if (item.kind === "idea") return <IdeaPrice gift={item.gift} />;
+  return <ProductPriceText product={item.product} />;
 }
 
-function BestMatchCard({
-  item,
-  open,
-  onToggle,
-  onShowOthers,
+function savedLinks(item: SavedItem): PurchaseLink[] {
+  return item.kind === "idea" ? [getIdeaLink(item.gift)] : getProductLinks(item.product);
+}
+
+function useEscape(active: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!active) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [active, onClose]);
+}
+
+function WishlistPanel({
+  items,
+  compareIds,
+  onToggleCompare,
+  onRemove,
+  onCompare,
+  onClose,
 }: {
-  item: Recommendation;
-  open: boolean;
-  onToggle: () => void;
-  onShowOthers: () => void;
+  items: SavedItem[];
+  compareIds: string[];
+  onToggleCompare: (id: string) => void;
+  onRemove: (id: string) => void;
+  onCompare: () => void;
+  onClose: () => void;
 }) {
-  const { gift, reason } = item;
-  const main = item.products[0];
+  useEscape(true, onClose);
+  const full = compareIds.length >= MAX_COMPARE;
   return (
-    <article className="grid gap-6 rounded-[22px] border border-coral/30 bg-white p-5 shadow-panel sm:p-7 md:grid-cols-[1fr_1.3fr]">
-      <div>
-        <div className="relative">
-          <GiftPhoto gift={gift} sizes="(min-width: 768px) 440px, 100vw" className="aspect-[4/3] rounded-2xl" />
-          <span className="absolute left-3 top-3 inline-flex h-6 items-center rounded-full bg-coral px-2.5 text-[10px] font-bold tracking-wider text-white">
-            🏆 BEST MATCH
-          </span>
-        </div>
-        <div className="mt-4">
-          {main ? <ProductName product={main} size="lg" /> : <h3 className="text-[22px] font-bold text-ink">{gift.name}</h3>}
-          <p className="mt-1 text-sm text-sub">
-            <GiftKind gift={gift} withName={Boolean(main)} />
-          </p>
-          <EstimatedPrice item={item} size="lg" />
-        </div>
-      </div>
-      <div className="flex flex-col">
-        <div className="rounded-2xl bg-blush p-5">
-          <p className="mb-1.5 text-[13px] font-semibold text-coral-hover">✨ 추천 이유</p>
-          <p className="text-[15px] leading-7 text-ink">{reason}</p>
-        </div>
-        <div className="mt-4">
-          <InterestTags item={item} />
-        </div>
-        <ProductExtras product={main} />
-        <div className="mt-5">
-          <ProductOptions products={item.products.slice(1)} />
-        </div>
-        {open && (
-          <div className="mt-4 rounded-2xl bg-cream p-4">
-            <GiftTips gift={gift} />
+    <div className="fixed inset-0 z-[60] flex justify-end bg-ink/30" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="wishlist-title"
+        onClick={(event) => event.stopPropagation()}
+        className="flex h-full w-full max-w-[420px] flex-col bg-background shadow-panel"
+      >
+        <div className="flex items-center justify-between border-b border-line bg-white px-5 py-4">
+          <div>
+            <h2 id="wishlist-title" className="text-lg font-bold text-ink">
+              찜 목록 <span className="text-coral">{items.length}</span>
+            </h2>
+            <p className="text-xs text-sub/80">이 브라우저에만 저장돼요. 최대 {MAX_COMPARE}개를 골라 비교할 수 있어요.</p>
           </div>
-        )}
-        <div className="mt-auto flex flex-col gap-2 pt-5 sm:flex-row">
-          <PriceCompareButton item={item} className="h-11 flex-1 px-5" />
           <button
             type="button"
-            onClick={onToggle}
-            aria-expanded={open}
-            className="h-11 flex-1 rounded-full border border-line px-5 text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
+            onClick={onClose}
+            aria-label="찜 목록 닫기"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-sub hover:bg-line/60"
           >
-            {open ? "접기" : "자세히 보기"}
+            <Icon name="close" className="h-5 w-5" />
           </button>
+        </div>
+        <div className="flex-1 overflow-y-auto px-5 py-4">
+          {items.length === 0 ? (
+            <p className="py-10 text-center text-sm text-sub">
+              아직 찜한 선물이 없어요.
+              <br />
+              추천 카드의 ♡ 버튼으로 찜해 보세요.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {items.map((item) => {
+                const checked = compareIds.includes(item.id);
+                const name = savedName(item);
+                return (
+                  <li key={item.id} data-saved-id={item.id} className="flex gap-3 rounded-2xl border border-line bg-white p-3">
+                    <SavedThumb item={item} />
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[11px] text-sub/80">{item.kind === "idea" ? "선물 아이디어" : `${item.gift.name} · 브랜드 상품`}</p>
+                      <p className="truncate text-sm font-semibold text-ink">{name}</p>
+                      <SavedPrice item={item} />
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        <label
+                          className={`inline-flex items-center gap-1.5 text-xs ${
+                            !checked && full ? "text-sub/50" : "text-ink"
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!checked && full}
+                            onChange={() => onToggleCompare(item.id)}
+                            className="h-4 w-4 accent-[#ff6b6b]"
+                          />
+                          비교에 담기
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => onRemove(item.id)}
+                          aria-label={`${name} 찜 삭제`}
+                          className="ml-auto text-xs text-sub underline-offset-2 hover:text-ink hover:underline"
+                        >
+                          삭제
+                        </button>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        <div className="border-t border-line bg-white px-5 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4">
           <button
             type="button"
-            onClick={onShowOthers}
-            className="h-11 flex-1 rounded-full border border-line px-5 text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
+            onClick={onCompare}
+            disabled={compareIds.length < 2}
+            className="h-12 w-full rounded-full bg-coral text-[15px] font-semibold text-white transition-colors hover:bg-coral-hover disabled:cursor-not-allowed disabled:bg-line disabled:text-sub"
           >
-            추천 더 보기
+            {compareIds.length < 2 ? "2개 이상 골라 비교하기" : `선택한 ${compareIds.length}개 비교하기`}
           </button>
         </div>
       </div>
-    </article>
+    </div>
   );
 }
 
-function RecommendationCard({
-  item,
-  badge,
-  open,
-  onToggle,
-}: {
-  item: Recommendation;
-  badge: string;
-  open: boolean;
-  onToggle: () => void;
-}) {
-  const { gift, reason } = item;
-  const main = item.products[0];
+function CompareDialog({ items, onClose }: { items: SavedItem[]; onClose: () => void }) {
+  useEscape(true, onClose);
+  const cols = items.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2";
   return (
-    <article className="flex flex-col overflow-hidden rounded-[20px] border border-line bg-white shadow-card transition hover:-translate-y-1 hover:shadow-card-hover">
-      <div className="relative">
-        <GiftPhoto gift={gift} sizes="(min-width: 768px) 360px, 100vw" className="aspect-[16/10]" />
-        <span className="absolute left-3 top-3 rounded-full bg-white/90 px-2.5 py-1 text-[11px] font-semibold text-ink">
-          {badge}
-        </span>
-      </div>
-      <div className="flex flex-1 flex-col p-5">
-        {main ? <ProductName product={main} /> : <h3 className="text-[17px] font-bold text-ink">{gift.name}</h3>}
-        <p className="mt-0.5 text-xs text-sub/80">
-          <GiftKind gift={gift} withName={Boolean(main)} />
-        </p>
-        <EstimatedPrice item={item} />
-        <p className="mt-3 line-clamp-3 flex-1 text-sm leading-6 text-sub">{reason}</p>
-        <div className="mt-4">
-          <InterestTags item={item} />
-        </div>
-        <ProductExtras product={main} />
-        {open && (
-          <div className="mt-4">
-            <GiftDetail item={item} />
-          </div>
-        )}
-        <div className="mt-4 flex gap-2">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 sm:items-center sm:p-6" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="compare-title"
+        onClick={(event) => event.stopPropagation()}
+        className="flex max-h-[100dvh] w-full max-w-[1040px] flex-col bg-background sm:max-h-[90vh] sm:rounded-[22px]"
+      >
+        <div className="flex items-center justify-between border-b border-line bg-white px-5 py-4 sm:rounded-t-[22px]">
+          <h2 id="compare-title" className="text-lg font-bold text-ink">
+            찜한 선물 비교 ({items.length})
+          </h2>
           <button
             type="button"
-            onClick={onToggle}
-            aria-expanded={open}
-            className="h-10 flex-1 rounded-full border border-line text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
+            onClick={onClose}
+            aria-label="비교 닫기"
+            className="flex h-9 w-9 items-center justify-center rounded-full text-sub hover:bg-line/60"
           >
-            {open ? "접기" : "자세히 보기"}
+            <Icon name="close" className="h-5 w-5" />
           </button>
-          <PriceCompareButton item={item} className="h-10 flex-1" />
+        </div>
+        <div className="overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+          <div className={`grid gap-4 ${cols}`}>
+            {items.map((item) => {
+              const name = savedName(item);
+              // 브랜드 상품에 직접 확인한 추천 이유가 없으면 선물 종류의 공통 이유임을 밝힌다
+              const reason =
+                item.kind === "idea"
+                  ? item.gift.reason
+                  : item.product.recommendReason ?? `(${item.gift.name} 공통) ${item.gift.reason}`;
+              return (
+                <section
+                  key={item.id}
+                  data-compare-id={item.id}
+                  aria-label={name}
+                  className="flex min-w-0 flex-col gap-3 rounded-2xl border border-line bg-white p-4"
+                >
+                  {item.kind === "idea" ? (
+                    <GiftPhoto gift={item.gift} sizes="(min-width: 768px) 320px, 100vw" className="aspect-[4/3] rounded-xl" />
+                  ) : (
+                    <div className="flex aspect-[4/3] items-center justify-center rounded-xl bg-cream text-sm text-sub/80">
+                      확인된 상품 사진이 없어요
+                    </div>
+                  )}
+                  <div>
+                    <p className="text-[11px] text-sub/80">{item.kind === "idea" ? "선물 아이디어" : `${item.gift.name} · 브랜드 상품`}</p>
+                    <h3 className="break-keep text-base font-bold text-ink">{name}</h3>
+                  </div>
+                  <dl className="space-y-3 text-[13px] leading-6">
+                    <div>
+                      <dt className="font-semibold text-ink">{item.kind === "product" && isVerifiedProduct(item.product) ? "확인 가격" : item.kind === "idea" ? "참고 예산" : "가격"}</dt>
+                      <dd className="text-sub">
+                        {item.kind === "idea" ? formatPrice(item.gift) : <ProductPriceText product={item.product} />}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="font-semibold text-ink">추천 이유</dt>
+                      <dd className="text-sub">{reason}</dd>
+                    </div>
+                    <div>
+                      <dt className="font-semibold text-ink">확인할 점</dt>
+                      <dd className="text-sub">
+                        {item.gift.checkPoints.length > 0 ? item.gift.checkPoints.join(" · ") : "—"}
+                      </dd>
+                    </div>
+                  </dl>
+                  <div className="mt-auto flex flex-col gap-2">
+                    {savedLinks(item).map((link, index) => (
+                      <ExternalLink
+                        key={link.type}
+                        link={link}
+                        name={name}
+                        variant={index === 0 ? "solid" : "outline"}
+                        className="h-10 w-full"
+                      />
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
         </div>
       </div>
-    </article>
+    </div>
   );
 }
 
 export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [conditions, setConditions] = useState<Conditions>(EMPTY_CONDITIONS);
-  const [results, setResults] = useState<RecommendationResult | null>(null);
   const [submitted, setSubmitted] = useState<Conditions | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Partial<Record<RequiredField, string>>>({});
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [openDetailId, setOpenDetailId] = useState<string | null>(null);
   const [showAllOthers, setShowAllOthers] = useState(false);
   const [openWidening, setOpenWidening] = useState<Widening["id"] | null>(null);
+  const [wishlistOpen, setWishlistOpen] = useState(false);
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [compareSelection, setCompareSelection] = useState<string[]>([]);
+
+  const wishlist = useWishlist();
+  const savedItems = useMemo(
+    () => wishlist.ids.map(findSavedItem).filter((item): item is SavedItem => item !== null),
+    [wishlist.ids],
+  );
+  // 찜에서 삭제된 항목은 비교 대상에서도 뺀다
+  const compareIds = compareSelection.filter((id) => wishlist.ids.includes(id));
+  const compareItems = compareIds.map(findSavedItem).filter((item): item is SavedItem => item !== null);
+
+  const results = useMemo(() => (submitted ? getRecommendations(submitted, RESULT_COUNT) : null), [submitted]);
+
+  const clearError = (key: string) =>
+    setErrors((prev) => {
+      if (!(key in prev)) return prev;
+      const next = { ...prev };
+      delete next[key as RequiredField];
+      return next;
+    });
 
   const update = <K extends keyof Conditions>(key: K, value: Conditions[K]) => {
     setConditions((prev) => ({ ...prev, [key]: prev[key] === value ? null : value }));
-    setError(null);
+    clearError(key);
+  };
+
+  const set = <K extends keyof Conditions>(key: K, value: Conditions[K]) => {
+    setConditions((prev) => ({ ...prev, [key]: value }));
+    clearError(key);
   };
 
   const toggleInterest = (interest: Interest) => {
@@ -614,106 +907,121 @@ export default function Home() {
       if (prev.interests.includes(interest)) {
         return { ...prev, interests: prev.interests.filter((i) => i !== interest) };
       }
-      if (prev.interests.length >= MAX_INTERESTS) {
-        return prev;
-      }
+      if (prev.interests.length >= MAX_INTERESTS) return prev;
       return { ...prev, interests: [...prev.interests, interest] };
     });
-    setError(null);
+  };
+
+  /** 조건을 적용해 결과를 다시 계산한다. 다른 입력값은 그대로 유지된다 */
+  const runSearch = (next: Conditions, scroll = true) => {
+    setConditions(next);
+    setSubmitted(next);
+    setErrors({});
+    setOpenDetailId(null);
+    setShowAllOthers(false);
+    setOpenWidening(null);
+    if (scroll) requestAnimationFrame(() => scrollToId("results"));
   };
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const missing: string[] = [];
-    if (!conditions.relation) missing.push("관계");
-    if (!conditions.budgetId) missing.push("예산");
-    if (!conditions.occasion) missing.push("선물 목적");
+    const missing = REQUIRED_FIELDS.filter((field) => !conditions[field.key]);
     if (missing.length > 0) {
-      setError(`${missing.join(", ")}을(를) 선택해주세요.`);
+      setErrors(Object.fromEntries(missing.map((field) => [field.key, field.message])));
+      const first = document.getElementById(fieldId(missing[0].key));
+      first?.scrollIntoView({ behavior: "smooth", block: "center" });
+      first?.querySelector<HTMLButtonElement>("button")?.focus({ preventScroll: true });
       return;
     }
-    setResults(getRecommendations(conditions, RESULT_COUNT));
-    setSubmitted(conditions);
-    setOpenDetailId(null);
-    setShowAllOthers(false);
-    setOpenWidening(null);
-    scrollToId("results");
+    runSearch(conditions);
   };
 
   const handleReset = () => {
     setConditions(EMPTY_CONDITIONS);
-    setResults(null);
     setSubmitted(null);
-    setError(null);
+    setErrors({});
+    setAdvancedOpen(false);
     setShowAllOthers(false);
+    setOpenWidening(null);
+    scrollToId("recommend");
   };
 
-  const applyRelation = (relation: Relation) => {
-    setConditions((prev) => ({ ...prev, relation }));
-    setError(null);
+  const editConditions = () => {
+    if (submitted) setConditions(submitted);
+    const s = submitted;
+    if (s && (s.age !== ANY_AGE || s.category !== ANY_CATEGORY || s.interests.length > 0 || s.excludeScent || s.excludeSize)) {
+      setAdvancedOpen(true);
+    }
     scrollToId("recommend");
   };
 
   const applyOccasion = (occasion: Occasion) => {
     setConditions((prev) => ({ ...prev, occasion }));
-    setError(null);
+    clearError("occasion");
     scrollToId("recommend");
   };
 
-  const pickInterest = (interest: Interest) => {
-    setConditions((prev) =>
-      prev.interests.includes(interest)
-        ? prev
-        : { ...prev, interests: [...prev.interests, interest].slice(-MAX_INTERESTS) },
-    );
-    setError(null);
-    scrollToId("recommend");
-  };
-
-  const showOthers = () => {
-    setShowAllOthers(true);
-    scrollToId("other-results");
-  };
-
-  const selectAge = (age: AgeOption) => {
-    setConditions((prev) => ({ ...prev, age }));
-    setError(null);
-  };
-
-  const selectCategory = (category: CategoryOption) => {
-    setConditions((prev) => ({ ...prev, category }));
-    setError(null);
+  /** 결과 화면에서 조건 하나만 바꿔 다시 추천 (다른 입력값 유지) */
+  const refine = (patch: Partial<Conditions>) => {
+    if (!submitted) return;
+    runSearch({ ...submitted, ...patch }, false);
   };
 
   const toggleDetail = (id: string) => setOpenDetailId((prev) => (prev === id ? null : id));
+
+  const cardActions: CardActions = { isSaved: wishlist.has, onToggleSave: wishlist.toggle };
+
+  const advancedCount =
+    (conditions.age !== ANY_AGE ? 1 : 0) +
+    (conditions.category !== ANY_CATEGORY ? 1 : 0) +
+    conditions.interests.length +
+    (conditions.excludeScent ? 1 : 0) +
+    (conditions.excludeSize ? 1 : 0);
 
   const submittedBudget = BUDGETS.find((b) => b.id === submitted?.budgetId);
   const submittedAge = submitted && submitted.age !== ANY_AGE ? submitted.age : null;
   const submittedCategory = submitted && submitted.category !== ANY_CATEGORY ? submitted.category : null;
   const submittedSummary = submitted
     ? [
-        submittedAge,
         submitted.relation,
+        submitted.occasion,
+        submittedBudget?.label,
+        submittedAge,
         submittedCategory,
         ...submitted.interests,
-        submittedBudget?.label,
-        submitted.occasion,
-      ].filter(Boolean)
+        submitted.unsureTaste && "취향 모름",
+        submitted.excludeScent && "향 제품 제외",
+        submitted.excludeSize && "사이즈 선택 없는 선물",
+      ].filter((value): value is string => Boolean(value))
     : [];
-  // 예: "20대 연인 생일 패션 선물 추천"
   const resultTitle = submitted
     ? `${[submittedAge, submitted.relation, submitted.occasion, submittedCategory].filter(Boolean).join(" ")} 선물 추천`
     : "";
-  const baseSummary = submitted
-    ? [submittedCategory, submittedBudget?.label, submitted.relation, submitted.occasion].filter(Boolean).join(" · ")
-    : "";
 
-  const [best, ...others] = results?.matched ?? [];
+  const [best, ...rest] = results?.matched ?? [];
   const ageFallback = results?.others ?? [];
   const widenings = results?.widenings ?? [];
-  const noBaseResult = !best && ageFallback.length === 0;
+  const totalShown = (results?.matched.length ?? 0) + ageFallback.length;
   const activeWidening = widenings.find((w) => w.id === openWidening);
-  const visibleOthers = showAllOthers ? others : others.slice(0, INITIAL_OTHERS);
+  const visibleRest = showAllOthers ? rest : rest.slice(0, INITIAL_OTHERS);
+  const diagnostics = results?.diagnostics;
+  const nextBudget = results?.nextBudget ?? null;
+
+  const shortageReasons = diagnostics
+    ? [
+        diagnostics.removedByScent > 0 && `‘향 제품 제외’로 ${diagnostics.removedByScent}개가 빠졌어요.`,
+        diagnostics.removedBySize > 0 && `‘사이즈 선택 없는 선물’로 ${diagnostics.removedBySize}개가 빠졌어요.`,
+        diagnostics.outOfBudget > 0 &&
+          submittedBudget &&
+          `${submittedCategory ? `${submittedCategory} 카테고리에서 ` : ""}${diagnostics.outOfBudget}개는 참고 예산이 ${submittedBudget.label} 밖이에요.`,
+      ].filter((value): value is string => Boolean(value))
+    : [];
+
+  const filterToggles: { key: "excludeScent" | "excludeSize" | "unsureTaste"; label: string }[] = [
+    { key: "excludeScent", label: "향 제품 제외" },
+    { key: "excludeSize", label: "사이즈 선택 없는 선물" },
+    { key: "unsureTaste", label: "취향을 잘 모르겠어요" },
+  ];
 
   return (
     <div className="flex min-h-full flex-col bg-background text-[15px] text-ink">
@@ -730,13 +1038,22 @@ export default function Home() {
               </li>
             ))}
           </ul>
-          <div className="flex items-center md:hidden">
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setWishlistOpen(true)}
+              aria-label={`찜 목록 열기 (${savedItems.length}개)`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
+            >
+              <Icon name="heart" filled={savedItems.length > 0} className="h-4 w-4 text-coral" />
+              찜 <span data-testid="wishlist-count">{savedItems.length}</span>
+            </button>
             <button
               type="button"
               onClick={() => setMenuOpen((v) => !v)}
               aria-label={menuOpen ? "메뉴 닫기" : "메뉴 열기"}
               aria-expanded={menuOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-sub hover:bg-line/60"
+              className="flex h-9 w-9 items-center justify-center rounded-full text-sub hover:bg-line/60 md:hidden"
             >
               {menuOpen ? "✕" : "☰"}
             </button>
@@ -762,7 +1079,7 @@ export default function Home() {
       <main className="flex-1">
         {/* Hero */}
         <section className="bg-[linear-gradient(180deg,#fff0ed_0%,#fff9f5_100%)]">
-          <div className={`${CONTAINER} grid items-center gap-6 pb-20 pt-10 md:grid-cols-[1.2fr_1fr] md:pb-24 md:pt-14`}>
+          <div className={`${CONTAINER} grid items-center gap-6 pb-14 pt-10 md:grid-cols-[1.2fr_1fr] md:pb-16 md:pt-14`}>
             <div className="text-center md:text-left">
               <h1 className="text-[34px] font-bold leading-[1.3] tracking-tight text-ink sm:text-[40px] lg:text-[48px]">
                 선물 고민,
@@ -770,7 +1087,7 @@ export default function Home() {
                 더 쉽게 해결해보세요
               </h1>
               <p className="mt-4 text-[15px] leading-7 text-sub sm:text-base">
-                몇 가지 조건만 선택하면 어울리는 선물을 추천해드려요.
+                누구에게, 어떤 날, 얼마 정도인지만 고르면 어울리는 선물을 추천해드려요.
               </p>
               <div className="mt-8 flex flex-col justify-center gap-2.5 sm:flex-row md:justify-start">
                 <button
@@ -785,7 +1102,7 @@ export default function Home() {
                   onClick={() => scrollToId("popular")}
                   className="h-12 rounded-full border border-line bg-white px-7 text-[15px] font-semibold text-ink transition-colors hover:border-coral/40"
                 >
-                  인기 선물 보기
+                  선물 아이디어 보기
                 </button>
               </div>
             </div>
@@ -793,43 +1110,19 @@ export default function Home() {
           </div>
         </section>
 
-        {/* Quick start */}
-        <section className={`${CONTAINER} relative z-10 -mt-12`}>
-          <div className="mx-auto max-w-[1080px] divide-y divide-line rounded-[20px] border border-line bg-white px-5 shadow-panel sm:px-8">
-            <QuickGroup title="누구를 위한 선물인가요?" description="가장 가까운 관계를 선택해주세요.">
-              {QUICK_RELATIONS.map((item) => (
-                <Pill
-                  key={item.label}
-                  label={item.label}
-                  emoji={item.emoji}
-                  selected={conditions.relation === item.value}
-                  onClick={() => applyRelation(item.value)}
-                />
-              ))}
-            </QuickGroup>
-            <QuickGroup title="어떤 것에 관심이 있나요?" description={`최대 ${MAX_INTERESTS}개까지 선택할 수 있어요.`}>
-              {INTERESTS.map((interest) => (
-                <Pill
-                  key={interest}
-                  label={interest}
-                  emoji={INTEREST_EMOJI[interest]}
-                  selected={conditions.interests.includes(interest)}
-                  onClick={() => pickInterest(interest)}
-                />
-              ))}
-            </QuickGroup>
-          </div>
-        </section>
-
         {/* Recommendation Form */}
-        <section id="recommend" className={`${CONTAINER} pt-20 md:pt-24`}>
+        <section id="recommend" className={`${CONTAINER} scroll-mt-16 pt-12 md:pt-16`}>
           <div className="mx-auto max-w-[760px]">
             <SectionTitle center title="선물 받을 분을 알려주세요" />
             <form
               onSubmit={handleSubmit}
+              noValidate
               className="rounded-[22px] border border-line bg-white p-5 shadow-panel sm:p-8"
             >
-              <Question title="관계">
+              <p className="mb-5 text-xs text-sub/80">
+                <span className="text-coral">*</span> 표시는 필수 항목이에요.
+              </p>
+              <Question id={fieldId("relation")} title="누구에게" required error={errors.relation}>
                 {RELATIONS.map((relation) => (
                   <Pill
                     key={relation}
@@ -840,44 +1133,7 @@ export default function Home() {
                   />
                 ))}
               </Question>
-              <Question title="받는 분의 연령대" hint="기본값: 상관없음">
-                {AGE_OPTIONS.map((age) => (
-                  <Pill key={age} label={age} selected={conditions.age === age} onClick={() => selectAge(age)} />
-                ))}
-              </Question>
-              <Question title="선물 카테고리" hint="고르면 이 카테고리 안에서만 찾아요">
-                {CATEGORY_OPTIONS.map((category) => (
-                  <Pill
-                    key={category}
-                    label={category}
-                    emoji={category === ANY_CATEGORY ? undefined : CATEGORY_EMOJI[category]}
-                    selected={conditions.category === category}
-                    onClick={() => selectCategory(category)}
-                  />
-                ))}
-              </Question>
-              <Question title="관심사" hint={`최대 ${MAX_INTERESTS}개 (${conditions.interests.length}/${MAX_INTERESTS})`}>
-                {INTERESTS.map((interest) => (
-                  <Pill
-                    key={interest}
-                    label={interest}
-                    emoji={INTEREST_EMOJI[interest]}
-                    selected={conditions.interests.includes(interest)}
-                    onClick={() => toggleInterest(interest)}
-                  />
-                ))}
-              </Question>
-              <Question title="예산">
-                {BUDGETS.map((budget) => (
-                  <Pill
-                    key={budget.id}
-                    label={budget.label}
-                    selected={conditions.budgetId === budget.id}
-                    onClick={() => update("budgetId", budget.id)}
-                  />
-                ))}
-              </Question>
-              <Question title="선물 목적">
+              <Question id={fieldId("occasion")} title="선물 목적" required error={errors.occasion}>
                 {OCCASIONS.map((occasion) => (
                   <Pill
                     key={occasion}
@@ -888,18 +1144,99 @@ export default function Home() {
                   />
                 ))}
               </Question>
+              <Question id={fieldId("budgetId")} title="예산" required hint={BUDGET_RULE_TEXT} error={errors.budgetId}>
+                {BUDGETS.map((budget) => (
+                  <Pill
+                    key={budget.id}
+                    label={budget.label}
+                    selected={conditions.budgetId === budget.id}
+                    onClick={() => update("budgetId", budget.id)}
+                  />
+                ))}
+              </Question>
+              <Question title="취향" hint="받는 분의 사이즈나 향 취향을 모르면 선택하세요">
+                <Pill
+                  label="취향을 잘 모르겠어요"
+                  emoji="🤔"
+                  selected={conditions.unsureTaste}
+                  onClick={() => set("unsureTaste", !conditions.unsureTaste)}
+                />
+              </Question>
+
+              <div className="border-t border-line py-4">
+                <button
+                  type="button"
+                  onClick={() => setAdvancedOpen((v) => !v)}
+                  aria-expanded={advancedOpen}
+                  aria-controls="advanced-conditions"
+                  className="flex w-full items-center justify-between rounded-xl px-1 py-1 text-left text-[15px] font-semibold text-ink"
+                >
+                  <span>
+                    조건 더 설정하기
+                    <span className="ml-2 text-xs font-normal text-sub/80">
+                      연령대 · 카테고리 · 관심사 · 제외 조건{advancedCount > 0 && ` (${advancedCount}개 선택됨)`}
+                    </span>
+                  </span>
+                  <span aria-hidden className={`text-sub transition-transform ${advancedOpen ? "rotate-180" : ""}`}>
+                    ▾
+                  </span>
+                </button>
+              </div>
+              {advancedOpen && (
+                <div id="advanced-conditions" className="rounded-2xl bg-cream/70 px-4 pt-4 sm:px-5">
+                  <Question title="받는 분의 연령대" hint="기본값: 상관없음">
+                    {AGE_OPTIONS.map((age) => (
+                      <Pill key={age} label={age} selected={conditions.age === age} onClick={() => set("age", age)} />
+                    ))}
+                  </Question>
+                  <Question title="선물 카테고리" hint="고르면 이 카테고리 안에서만 찾아요">
+                    {CATEGORY_OPTIONS.map((category) => (
+                      <Pill
+                        key={category}
+                        label={category}
+                        emoji={category === ANY_CATEGORY ? undefined : CATEGORY_EMOJI[category]}
+                        selected={conditions.category === category}
+                        onClick={() => set("category", category)}
+                      />
+                    ))}
+                  </Question>
+                  <Question title="관심사" hint={`최대 ${MAX_INTERESTS}개 (${conditions.interests.length}/${MAX_INTERESTS})`}>
+                    {INTERESTS.map((interest) => (
+                      <Pill
+                        key={interest}
+                        label={interest}
+                        emoji={INTEREST_EMOJI[interest]}
+                        selected={conditions.interests.includes(interest)}
+                        onClick={() => toggleInterest(interest)}
+                      />
+                    ))}
+                  </Question>
+                  <Question title="제외 조건" hint="향 여부·사이즈 선택이 제품마다 다른 선물은 남기고 ‘확인 필요’로 알려드려요">
+                    <Pill
+                      label="향 제품 제외"
+                      selected={conditions.excludeScent}
+                      onClick={() => set("excludeScent", !conditions.excludeScent)}
+                    />
+                    <Pill
+                      label="사이즈 선택 없는 선물"
+                      selected={conditions.excludeSize}
+                      onClick={() => set("excludeSize", !conditions.excludeSize)}
+                    />
+                  </Question>
+                </div>
+              )}
 
               <div className="border-t border-line pt-6">
-                {error && (
-                  <p role="alert" className="mb-3 text-center text-sm font-medium text-coral-hover">
-                    {error}
+                {Object.keys(errors).length > 0 && (
+                  <p className="mb-3 text-center text-sm font-medium text-coral-hover">
+                    필수 항목({REQUIRED_FIELDS.filter((f) => errors[f.key]).map((f) => f.label).join(", ")})을 선택해주세요.
                   </p>
                 )}
                 <button
                   type="submit"
                   className="h-13 w-full rounded-full bg-coral text-base font-semibold text-white transition-colors hover:bg-coral-hover"
                 >
-                  {conditions.relation ? `${conditions.relation}${RELATION_PARTICLE[conditions.relation]} 맞는 선물 찾기` : "나에게 맞는 선물 찾기"}
+                  선물 추천받기
                 </button>
                 <div className="mt-3 text-center">
                   <button
@@ -907,7 +1244,7 @@ export default function Home() {
                     onClick={handleReset}
                     className="px-2 py-1 text-[13px] text-sub/80 underline-offset-4 transition-colors hover:text-ink hover:underline"
                   >
-                    초기화
+                    모든 조건 초기화
                   </button>
                 </div>
               </div>
@@ -916,53 +1253,116 @@ export default function Home() {
         </section>
 
         {/* Results */}
-        <section id="results" className={`${CONTAINER} pt-12`}>
+        <section id="results" className={`${CONTAINER} scroll-mt-16 pt-12`}>
           {results && submitted ? (
             <div className="rounded-3xl bg-blush/40 p-4 sm:p-8">
-              <SectionTitle title={`🎁 ${resultTitle}`}>
-                <p className="hidden text-[13px] text-sub sm:block">{submittedSummary.join(" · ")}</p>
-              </SectionTitle>
-              {noBaseResult && (
-                <div role="status" className="mb-6 rounded-2xl border border-line bg-white px-5 py-4 text-sm leading-6 text-sub">
-                  <p className="font-semibold text-ink">선택한 조건({baseSummary})에 맞는 상품이 아직 없어요.</p>
-                  <p>아래에서 조건을 넓혀 찾아볼 수 있어요.</p>
+              <SectionTitle title={`🎁 ${resultTitle}`} />
+
+              {/* Toolbar: 조건 요약 · 바로 적용 필터 · 조건 수정 / 초기화 */}
+              <div className="mb-6 space-y-3 rounded-2xl border border-line bg-white p-4">
+                <p className="flex flex-wrap gap-1.5 text-xs">
+                  <span className="mr-1 text-sub/80">적용한 조건</span>
+                  {submittedSummary.map((label) => (
+                    <span key={label} className="rounded-full bg-cream px-2 py-0.5 font-medium text-ink">
+                      {label}
+                    </span>
+                  ))}
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {filterToggles.map((toggle) => (
+                    <Pill
+                      key={toggle.key}
+                      size="sm"
+                      label={toggle.label}
+                      selected={submitted[toggle.key]}
+                      onClick={() => refine({ [toggle.key]: !submitted[toggle.key] })}
+                    />
+                  ))}
+                  <span className="ml-auto flex gap-2">
+                    <button
+                      type="button"
+                      onClick={editConditions}
+                      className="h-8 rounded-full border border-coral/40 px-3 text-[13px] font-semibold text-coral-hover hover:bg-blush"
+                    >
+                      조건 수정
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleReset}
+                      className="h-8 rounded-full px-3 text-[13px] text-sub hover:bg-line/50 hover:text-ink"
+                    >
+                      초기화
+                    </button>
+                  </span>
+                </div>
+              </div>
+
+              {results.matched.length < MIN_RESULTS && (
+                <div role="status" data-testid="shortage" className="mb-6 rounded-2xl border border-line bg-white px-5 py-4 text-sm leading-6 text-sub">
+                  <p className="font-semibold text-ink">
+                    {totalShown === 0
+                      ? "선택한 조건에 맞는 선물 아이디어가 없어요."
+                      : results.matched.length === 0
+                        ? `${submittedAge}에 맞는 선물은 없어서, 다른 연령대 추천만 보여드려요.`
+                        : `선택한 조건에 맞는 선물이 ${results.matched.length}개뿐이에요.`}
+                  </p>
+                  {shortageReasons.length > 0 && (
+                    <ul className="mt-1 list-inside list-disc">
+                      {shortageReasons.map((reason) => (
+                        <li key={reason}>{reason}</li>
+                      ))}
+                    </ul>
+                  )}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {nextBudget && (
+                      <Pill size="sm" label={`예산을 ${withRo(nextBudget.label)} 바꾸기`} selected={false} onClick={() => refine({ budgetId: nextBudget.id })} />
+                    )}
+                    {submittedCategory && (
+                      <Pill size="sm" label="카테고리 상관없음으로 보기" selected={false} onClick={() => refine({ category: ANY_CATEGORY })} />
+                    )}
+                    {submittedAge && (
+                      <Pill size="sm" label="연령대 상관없음으로 보기" selected={false} onClick={() => refine({ age: ANY_AGE })} />
+                    )}
+                    {(submitted.excludeScent || submitted.excludeSize) && (
+                      <Pill size="sm" label="제외 조건 해제" selected={false} onClick={() => refine({ excludeScent: false, excludeSize: false })} />
+                    )}
+                    <Pill size="sm" label="조건 수정" selected={false} onClick={editConditions} />
+                  </div>
                 </div>
               )}
-              {!best && !noBaseResult && submittedAge && (
-                <div role="status" className="mb-6 rounded-2xl border border-line bg-white px-5 py-4 text-sm leading-6 text-sub">
-                  <p className="font-semibold text-ink">{submittedAge}에게 딱 맞는 추천 상품이 아직 없어요.</p>
-                  <p>대신 연령대와 관계없이 나머지 조건에 어울리는 선물을 아래 ‘다른 추천’으로 보여드릴게요.</p>
-                </div>
-              )}
+
               {best && (
-                <BestMatchCard
+                <IdeaCard
                   item={best}
-                  open={openDetailId === best.gift.id}
-                  onToggle={() => toggleDetail(best.gift.id)}
-                  onShowOthers={showOthers}
+                  badge="추천 1"
+                  featured
+                  open
+                  onToggle={() => undefined}
+                  {...cardActions}
                 />
               )}
-              {others.length > 0 && (
+              {rest.length > 0 && (
                 <div id="other-results" className="scroll-mt-20 pt-8">
                   <div className="grid gap-4 md:grid-cols-3">
-                    {visibleOthers.map((item, index) => (
-                      <RecommendationCard
+                    {visibleRest.map((item, index) => (
+                      <IdeaCard
                         key={item.gift.id}
                         item={item}
                         badge={`추천 ${index + 2}`}
                         open={openDetailId === item.gift.id}
                         onToggle={() => toggleDetail(item.gift.id)}
+                        {...cardActions}
                       />
                     ))}
                   </div>
-                  {others.length > INITIAL_OTHERS && (
+                  {rest.length > INITIAL_OTHERS && (
                     <div className="mt-4 text-center">
                       <button
                         type="button"
                         onClick={() => setShowAllOthers((v) => !v)}
                         className="h-10 rounded-full px-5 text-sm font-semibold text-coral-hover transition-colors hover:bg-white"
                       >
-                        {showAllOthers ? "접기" : `${others.length - INITIAL_OTHERS}개 더 보기`}
+                        {showAllOthers ? "접기" : `${rest.length - INITIAL_OTHERS}개 더 보기`}
                       </button>
                     </div>
                   )}
@@ -970,18 +1370,19 @@ export default function Home() {
               )}
               {ageFallback.length > 0 && (
                 <div className={best ? "mt-10 border-t border-line pt-8" : ""}>
-                  <h3 className="text-lg font-bold tracking-tight text-ink sm:text-[19px]">다른 추천</h3>
+                  <h3 className="text-lg font-bold tracking-tight text-ink sm:text-[19px]">다른 연령대 추천</h3>
                   <p className="mt-1 text-[13px] text-sub">
-                    {submittedAge} 추천은 아니지만{baseSummary && ` ${baseSummary}`} 조건에 어울리는 선물이에요.
+                    {submittedAge} 추천 선물은 아니지만 나머지 조건(예산 포함)에는 맞는 선물이에요.
                   </p>
                   <div className="mt-4 grid gap-4 md:grid-cols-3">
                     {ageFallback.map((item) => (
-                      <RecommendationCard
+                      <IdeaCard
                         key={item.gift.id}
                         item={item}
-                        badge="다른 추천"
+                        badge="다른 연령대"
                         open={openDetailId === item.gift.id}
                         onToggle={() => toggleDetail(item.gift.id)}
+                        {...cardActions}
                       />
                     ))}
                   </div>
@@ -989,17 +1390,15 @@ export default function Home() {
               )}
               {widenings.length > 0 && (
                 <div className="mt-10 rounded-2xl border border-dashed border-coral/40 bg-white/70 p-5 sm:p-6">
-                  <h3 className="text-base font-bold tracking-tight text-ink">
-                    {noBaseResult ? "조건을 넓혀서 찾아볼까요?" : "후보가 적어요. 조건을 넓혀 볼까요?"}
-                  </h3>
+                  <h3 className="text-base font-bold tracking-tight text-ink">조건을 넓히면 볼 수 있는 선물</h3>
                   <p className="mt-1 text-[13px] text-sub">
-                    아래 결과는 선택한 조건을 일부 넓힌 것이라 기본 추천과 따로 보여드려요.
+                    선택한 조건 밖의 선물이라 위 추천과 따로 보여드려요. 예산을 넘는 선물은 여기에만 나와요.
                   </p>
                   <div className="mt-4 flex flex-wrap gap-2">
                     {widenings.map((widening) => (
                       <Pill
                         key={widening.id}
-                        label={`${widening.label} (${widening.items.length})`}
+                        label={`${widening.label} · ${widening.items.length}개`}
                         selected={openWidening === widening.id}
                         onClick={() => setOpenWidening((prev) => (prev === widening.id ? null : widening.id))}
                       />
@@ -1010,12 +1409,13 @@ export default function Home() {
                       <p className="mb-3 text-[13px] text-sub">{activeWidening.description}</p>
                       <div className="grid gap-4 md:grid-cols-3">
                         {activeWidening.items.map((item) => (
-                          <RecommendationCard
+                          <IdeaCard
                             key={item.gift.id}
                             item={item}
-                            badge="조건 넓힘"
+                            badge={activeWidening.id === "wider-budget" ? "예산 늘리면" : "다른 카테고리"}
                             open={openDetailId === item.gift.id}
                             onToggle={() => toggleDetail(item.gift.id)}
+                            {...cardActions}
                           />
                         ))}
                       </div>
@@ -1023,7 +1423,9 @@ export default function Home() {
                   )}
                 </div>
               )}
-              <p className="mt-6 text-center text-xs text-sub/80">사진은 선물 종류를 보여주는 예시 이미지예요. ‘예시 상품’과 ‘참고 예산’은 확인된 판매 정보가 아니며, 실제 가격은 가격 비교 사이트(다나와)에서 확인할 수 있어요. 카카오 선물하기 링크가 있는 상품은 연결된 페이지에서 현재 가격을 확인해 주세요.
+              <p className="mt-6 text-center text-xs leading-5 text-sub/80">
+                사진은 선물 종류를 보여주는 예시 이미지예요. ‘참고 예산’은 선물 종류의 대략적인 가격대이고, 확인된 판매 가격이 아니에요.
+                검색 링크는 검색 결과로 연결되며 최저가나 구매 가능 여부를 보장하지 않아요.
               </p>
             </div>
           ) : (
@@ -1039,29 +1441,34 @@ export default function Home() {
           )}
         </section>
 
-        {/* Popular */}
-        <section id="popular" className={`${CONTAINER} pt-20 md:pt-28`}>
-          <SectionTitle title="🔥 인기 선물" />
+        {/* Featured ideas */}
+        <section id="popular" className={`${CONTAINER} scroll-mt-16 pt-20 md:pt-28`}>
+          <SectionTitle title="🎁 선물 아이디어 둘러보기">
+            <p className="text-[13px] text-sub/80">처음 고르기 좋은 기본 선물 종류예요. 판매량 순위는 아니에요.</p>
+          </SectionTitle>
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-            {POPULAR_GIFTS.map((gift, index) => (
+            {FEATURED_GIFTS.map((gift) => (
               <article
                 key={gift.id}
-                className="overflow-hidden rounded-[18px] border border-line bg-white shadow-card transition hover:-translate-y-1 hover:shadow-card-hover"
+                data-gift-id={gift.id}
+                className="overflow-hidden rounded-[18px] border border-line bg-white shadow-card"
               >
                 <div className="relative">
                   <GiftPhoto gift={gift} sizes="(min-width: 1024px) 270px, 50vw" className="aspect-square" />
-                  <span className="absolute left-2.5 top-2.5 flex h-6 min-w-6 items-center justify-center rounded-full bg-white/90 px-1.5 text-[11px] font-bold text-ink">
-                    {index + 1}
-                  </span>
+                  <SaveButton
+                    saved={wishlist.has(gift.id)}
+                    name={gift.name}
+                    onToggle={() => wishlist.toggle(gift.id)}
+                    className="absolute right-2.5 top-2.5 h-8 w-8 shadow-card"
+                  />
                 </div>
                 <div className="p-4">
-                  <p className="text-xs text-sub/80">
-                    {gift.products[0]?.brand ?? gift.category} · {gift.name}
+                  <p className="text-xs text-sub/80">{gift.category} › {gift.subcategory}</p>
+                  <h3 className="mt-0.5 truncate text-[15px] font-semibold text-ink sm:text-base">{gift.name}</h3>
+                  <p className="mt-1 text-[13px] font-medium text-ink sm:text-sm">
+                    <span className="mr-1 text-xs font-normal text-sub/80">참고 예산</span>
+                    {formatPrice(gift)}
                   </p>
-                  <h3 className="mt-0.5 truncate text-[15px] font-semibold text-ink sm:text-base">
-                    {gift.products[0]?.model ?? gift.name}
-                  </h3>
-                  <p className="mt-1 text-[13px] font-medium text-ink sm:text-sm">{formatPrice(gift)}</p>
                 </div>
               </article>
             ))}
@@ -1069,7 +1476,7 @@ export default function Home() {
         </section>
 
         {/* Occasions */}
-        <section id="occasions" className={`${CONTAINER} pt-20 md:pt-28`}>
+        <section id="occasions" className={`${CONTAINER} scroll-mt-16 pt-20 md:pt-28`}>
           <SectionTitle title="🎉 상황별 추천" />
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
             {OCCASION_CARDS.map((card) => {
@@ -1136,7 +1543,7 @@ export default function Home() {
           <div className="sm:col-span-2 lg:col-span-1">
             <Logo />
             <p className="mt-3 max-w-[300px] text-[13px] leading-6 text-sub">
-              나이, 관계, 관심사, 예산, 목적만 고르면 어울리는 선물을 추천해드려요. 고민되는 선물을 더 쉽게 찾는 방법, GiftFinder.
+              누구에게, 어떤 날, 얼마 정도인지만 고르면 어울리는 선물을 추천해드려요. 고민되는 선물을 더 쉽게 찾는 방법, GiftFinder.
             </p>
             <button
               type="button"
@@ -1185,10 +1592,27 @@ export default function Home() {
         <div className="border-t border-line">
           <div className={`${CONTAINER} flex flex-col gap-1.5 py-5 text-xs text-sub/80 sm:flex-row sm:items-center sm:justify-between`}>
             <p>© 2026 GiftFinder. All rights reserved.</p>
-            <p>사진은 선물 종류를 보여주는 예시 이미지이며, 가격은 참고용이에요.</p>
+            <p>사진은 선물 종류를 보여주는 예시 이미지이며, 참고 예산은 확인된 판매 가격이 아니에요.</p>
           </div>
         </div>
       </footer>
+
+      {wishlistOpen && (
+        <WishlistPanel
+          items={savedItems}
+          compareIds={compareIds}
+          onToggleCompare={(id) => setCompareSelection((prev) => toggleCompareId(prev.filter((v) => wishlist.ids.includes(v)), id))}
+          onRemove={wishlist.remove}
+          onCompare={() => {
+            setWishlistOpen(false);
+            setCompareOpen(true);
+          }}
+          onClose={() => setWishlistOpen(false)}
+        />
+      )}
+      {compareOpen && compareItems.length >= 2 && (
+        <CompareDialog items={compareItems} onClose={() => setCompareOpen(false)} />
+      )}
     </div>
   );
 }
