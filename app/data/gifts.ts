@@ -1587,6 +1587,11 @@ export type Recommendation = {
   budgetFit: BudgetFit | null;
   /** 예산과 겹치는 상품만, 확인 여부·연령대 순으로 정렬한 목록 */
   products: Product[];
+  /**
+   * 카드 앞면에 보여줄 대표 제품: products 중 실제 사진(image)이 있고 선택한 예산에 전체가 맞는(fit) 첫 상품.
+   * 사진·모델명·가격은 모두 이 상품 하나에서 읽는다. 없으면 null (카드는 선물 종류 예시 사진이나 아이콘을 쓴다)
+   */
+  featuredProduct: Product | null;
   /** 선택한 연령대와의 관계 (상관없음이면 "common") */
   ageFit: AgeFit;
   /** 순위를 낮춘 이유나 추가로 확인할 점 */
@@ -1966,6 +1971,8 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
   const products = gift.products
     .filter((product) => !budget || productBudgetFit(product, budget) !== "none")
     .sort((a, b) => productRank(b) - productRank(a));
+  const featuredProduct =
+    products.find((product) => product.image && (!budget || productBudgetFit(product, budget) === "fit")) ?? null;
 
   return {
     gift,
@@ -1979,6 +1986,7 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
     matchedInterests,
     budgetFit,
     products,
+    featuredProduct,
     ageFit,
     cautions,
   };

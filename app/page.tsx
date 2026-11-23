@@ -24,7 +24,6 @@ import {
   describeShortage,
   findSavedItem,
   formatPrice,
-  formatWon,
   getIdeaLink,
   getImageSourceUrl,
   getOfficialUrl,
@@ -368,6 +367,58 @@ function ProductPhoto({ product, className, sizes }: { product: Product; classNa
   );
 }
 
+/**
+ * 카드 앞면의 대표 제품 사진. 실제 제품 사진임을 표시하고, 불러오지 못하면 선물 종류 예시 사진(또는 아이콘)으로 돌아간다.
+ */
+function FeaturedProductPhoto({
+  product,
+  gift,
+  className,
+  sizes,
+}: {
+  product: Product;
+  gift: Gift;
+  className: string;
+  sizes: string;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed || !product.image) return <GiftPhoto gift={gift} className={className} sizes={sizes} />;
+  const name = `${product.brand} ${product.model}${product.color ? ` ${product.color}` : ""}`;
+  return (
+    <div className={`relative overflow-hidden bg-white ${className}`} data-testid="featured-photo" data-product-id={product.id}>
+      <Image src={product.image} alt={`${name} 실제 제품 사진`} fill sizes={sizes} className="object-contain" onError={() => setFailed(true)} />
+      <span className="absolute bottom-2 left-2 rounded bg-black/60 px-1.5 py-px text-[10px] font-medium text-white">
+        실제 제품 사진 · {product.model}
+      </span>
+    </div>
+  );
+}
+
+/** 카드 앞면의 대표 제품 이름·가격·사진 출처. 모두 같은 상품(product)에서 읽는다 */
+function FeaturedProductInfo({ product }: { product: Product }) {
+  return (
+    <div className="mt-1.5" data-testid="featured-product">
+      <p className="text-[13px] text-ink">
+        <span className="font-semibold">
+          {product.brand} {product.model}
+          {product.color && ` (${product.color})`}
+        </span>
+        <span className="text-sub"> · </span>
+        {isVerifiedProduct(product) ? (
+          <>
+            <span className="text-xs text-sub/80">확인 가격 </span>
+            <span className="font-semibold">{exactWon(product.price)}</span>
+            <span className="ml-1 text-[11px] text-sub/80">({product.checkedAt})</span>
+          </>
+        ) : (
+          <span className="text-xs text-sub/80">가격 미확인</span>
+        )}
+      </p>
+      <PhotoCredit product={product} />
+    </div>
+  );
+}
+
 /** 사진 출처와 사용 근거 링크 */
 function PhotoCredit({ product }: { product: Product }) {
   if (!product.image || !product.imageCredit) return null;
@@ -548,6 +599,7 @@ function IdeaCard({
   const { gift } = item;
   const detailsId = useId();
   const verified = item.products.find(isVerifiedProduct);
+  const featuredProduct = item.featuredProduct;
   const sellerProduct = item.products.find((product) => product.linkType === "seller");
   const primaryLink = sellerProduct ? getProductLinks(sellerProduct)[0] : getIdeaLink(gift);
   const primaryName = sellerProduct ? `${sellerProduct.brand} ${sellerProduct.model}` : gift.name;
@@ -562,11 +614,20 @@ function IdeaCard({
       }
     >
       <div className="relative">
-        <GiftPhoto
-          gift={gift}
-          sizes={featured ? "(min-width: 768px) 440px, 100vw" : "(min-width: 768px) 360px, 100vw"}
-          className={featured ? "aspect-[4/3] rounded-2xl" : "aspect-[16/10]"}
-        />
+        {featuredProduct ? (
+          <FeaturedProductPhoto
+            product={featuredProduct}
+            gift={gift}
+            sizes={featured ? "(min-width: 768px) 440px, 100vw" : "(min-width: 768px) 360px, 100vw"}
+            className={featured ? "aspect-[4/3] rounded-2xl border border-line" : "aspect-[16/10] border-b border-line"}
+          />
+        ) : (
+          <GiftPhoto
+            gift={gift}
+            sizes={featured ? "(min-width: 768px) 440px, 100vw" : "(min-width: 768px) 360px, 100vw"}
+            className={featured ? "aspect-[4/3] rounded-2xl" : "aspect-[16/10]"}
+          />
+        )}
         <span
           className={`absolute left-3 top-3 rounded-full px-2.5 py-1 text-[11px] font-semibold ${
             featured ? "bg-coral text-white" : "bg-white/90 text-ink"
@@ -595,7 +656,9 @@ function IdeaCard({
         </p>
         <div className="mt-2">
           <IdeaPrice gift={gift} size={featured ? "lg" : "md"} />
-          {verified && (
+          {featuredProduct ? (
+            <FeaturedProductInfo product={featuredProduct} />
+          ) : verified && (
             <p className="text-[13px] text-ink">
               <span className="mr-1 text-xs text-sub/80">확인 가격</span>
               {exactWon(verified.price)} ({verified.brand} {verified.model}, {verified.checkedAt} 확인)
@@ -1829,7 +1892,7 @@ export default function Home() {
                 </section>
               )}
               <p className="mt-6 text-center text-xs leading-5 text-sub/80">
-                사진은 선물 종류를 보여주는 예시 이미지예요. ‘참고 예산’은 선물 종류의 대략적인 가격대이고, 확인된 판매 가격이 아니에요.
+                ‘실제 제품 사진’ 표시가 있는 사진은 표시된 모델의 실제 사진이고, 그 밖의 사진은 선물 종류를 보여주는 예시 이미지예요. ‘참고 예산’은 선물 종류의 대략적인 가격대이고, 확인된 판매 가격이 아니에요.
                 검색 링크는 검색 결과로 연결되며 최저가나 구매 가능 여부를 보장하지 않아요.
               </p>
             </div>
@@ -1999,7 +2062,7 @@ export default function Home() {
 
         <div className="border-t border-line">
           <div className={`${CONTAINER} py-5 text-xs text-sub/80`}>
-            <p>사진은 선물 종류를 보여주는 예시 이미지이며, 참고 예산은 확인된 판매 가격이 아니에요.</p>
+            <p>‘실제 제품 사진’ 표시가 없는 사진은 선물 종류를 보여주는 예시 이미지이며, 참고 예산은 확인된 판매 가격이 아니에요.</p>
           </div>
         </div>
       </footer>

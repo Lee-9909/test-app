@@ -764,3 +764,39 @@ test("실제 사진은 M171 블루에만 연결되고 출처·이용 조건이 �
   assert.equal(withPhoto[0].imageType, "product");
   assert.equal(withPhoto[0].linkType, "price-compare");
 });
+
+test("카드 대표 제품: 3만원 이하 무선 마우스는 사진이 있는 M171 블루, 이름·가격·사진은 같은 상품에서", () => {
+  const r = getRecommendations({ ...EMPTY_CONDITIONS, relation: "친구", occasion: "생일", budgetId: "under-3", category: "디지털" }, 100);
+  const card = r.primary.find((i) => i.gift.id === "wireless-mouse")!;
+  const f = card.featuredProduct!;
+  assert.ok(f);
+  assert.equal(`${f.brand} ${f.model} (${f.color}) · ${f.price}`, "로지텍 M171 무선 마우스 (블루) · 19890");
+  assert.equal(f.image, "/images/products/logitech-m171-blue.jpg");
+  assert.ok(card.products.includes(f), "대표 제품은 카드의 상품 목록에 있는 같은 객체");
+  // M185는 사진이 없으므로 대표가 될 수 없다
+  assert.ok(card.products.some((p) => p.model.startsWith("M185") && !p.image));
+});
+
+test("카드 대표 제품: 예산에 전체가 맞고 사진이 있는 상품만 (3~5만원에서는 19,890원 M171을 대표로 쓰지 않음)", () => {
+  const mid = getRecommendations({ ...EMPTY_CONDITIONS, relation: "친구", occasion: "생일", budgetId: "3-5", category: "디지털" }, 100);
+  const mouse = mid.primary.find((i) => i.gift.id === "wireless-mouse");
+  assert.ok(mouse, "3~5만원에도 무선 마우스 선물 종류는 나옴 (참고 예산 1.5~4만원)");
+  assert.equal(mouse.featuredProduct, null);
+  for (const b of BUDGETS) {
+    for (const category of CATEGORY_OPTIONS) {
+      const r = getRecommendations({ ...EMPTY_CONDITIONS, relation: "친구", occasion: "생일", budgetId: b.id, category }, 100);
+      for (const item of [...r.primary, ...r.otherAges, ...r.alternatives.flatMap((a) => a.items)]) {
+        const f = item.featuredProduct;
+        if (!f) {
+          assert.ok(!item.products.some((p) => p.image && productBudgetFit(p, budget(b.id)) === "fit"), `${item.gift.id} 대표 누락`);
+          continue;
+        }
+        assert.ok(f.image, `${item.gift.id} 대표 제품 사진`);
+        assert.equal(f.giftId, item.gift.id);
+        assert.ok(item.products.includes(f));
+        // 대안 카드는 바꾼 예산 기준이므로 기본 추천·다른 연령대만 선택 예산으로 검사
+        if (r.primary.includes(item) || r.otherAges.includes(item)) assert.equal(productBudgetFit(f, budget(b.id)), "fit", `${item.gift.id}/${b.label}`);
+      }
+    }
+  }
+});
