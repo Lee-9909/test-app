@@ -1514,11 +1514,20 @@ export type AgeFit = "match" | "common" | "miss";
 /** fit = 가격(범위) 전체가 예산 안, partial = 일부만 예산 안, none = 예산 밖 */
 export type BudgetFit = "fit" | "partial" | "none";
 
+/** 정렬에 쓰는 관련성. interests = 선택 관심사와 일치한 수, rest = 관계·목적·연령대·취향 점수 */
+export type Relevance = { interests: number; rest: number };
+
 export type Recommendation = {
   gift: Gift;
+  /** 정렬 참고용 합산 점수 (실제 정렬은 budgetFit → relevance → 인기도 → id 순) */
   score: number;
-  /** 선물의 특징 한 문장 */
+  relevance: Relevance;
+  /** 선물의 기본 소개 한 문장 (선택한 조건과 무관한 선물 데이터의 설명) */
   reason: string;
+  /** 선택한 조건에 따른 추천 근거. 선물 데이터의 태그로 확인되는 내용만 담는다 */
+  evidence: string[];
+  /** 선택했지만 이 선물 데이터와 일치하지 않는 관계·목적·연령대 */
+  unmatchedConditions: string[];
   /** 예산 판정 근거 설명 (예산을 고르지 않았으면 null) */
   budgetNote: string | null;
   /** 실제로 일치한 조건 (예: ["연인", "기념일", "20대", "관심사 패션"]) */
@@ -1534,11 +1543,23 @@ export type Recommendation = {
   cautions: string[];
 };
 
-export type Widening = {
-  id: "wider-budget" | "other-category";
+export type AlternativeId = "wider-budget" | "other-category";
+
+/** 기본 추천과 분리해서 보여주는, 조건 하나를 바꿔 찾은 대안 */
+export type Alternative = {
+  id: AlternativeId;
   label: string;
   description: string;
+  /** 기본 추천 조건에서 바꾼 것 (예: ["예산 10~20만원 → 20만원 초과"]) */
+  changed: string[];
+  /** 그대로 유지한 조건 (예: ["관심사 여행", "향 제품 제외"]) */
+  kept: string[];
+  /** 연령대가 맞지 않는 선물도 포함됐는지 (연령대 조건까지 완화된 결과) */
+  relaxesAge: boolean;
+  /** 화면에 보여줄 항목 (표시 제한 적용) */
   items: Recommendation[];
+  /** 표시 제한 전 실제 후보 수 */
+  total: number;
 };
 
 export type Diagnostics = {
@@ -1550,6 +1571,8 @@ export type Diagnostics = {
   removedBySize: number;
   /** 제외 조건 적용 후 예산 밖이라 빠진 수 */
   outOfBudget: number;
+  /** 카테고리·제외·예산은 통과했지만 선택 관심사와 하나도 맞지 않아 기본 추천에서 뺀 수 */
+  removedByInterest: number;
 };
 
 /** 실제 추천에 쓰는 예산 범위 (min 초과 ~ max 이하) */
@@ -1563,19 +1586,28 @@ export type BudgetStep = {
   window: BudgetWindow;
   /** 조건에 적용할 변경 */
   patch: Partial<Conditions>;
+  /** 예산을 바꾸면 새로 생기는 후보 수 (카테고리·관심사·제외 조건 유지). getRecommendations 결과에만 채운다 */
+  newCandidates?: number;
 };
 
 export type RecommendationResult = {
-  /** 선택한 카테고리·예산·제외 조건 안에서 연령대까지 맞춘 추천. 예산 안(fit) → 일부만(partial) 순 */
-  matched: Recommendation[];
-  /** 같은 조건이지만 연령대가 다른 추천 */
-  others: Recommendation[];
-  /** 후보가 부족할 때 조건을 넓혀서 찾은 추천 (기본 결과와 별도) */
-  widenings: Widening[];
+  /**
+   * 기본 추천: 선택한 카테고리·예산·제외 조건을 통과하고, 관심사를 골랐다면 그중 하나 이상과 일치하며,
+   * 연령대가 맞거나 연령 구분이 없는 선물. 예산 안(fit) → 일부만(partial) 순. 관계·목적은 순서에만 반영한다.
+   */
+  primary: Recommendation[];
+  /** 기본 추천의 실제 후보 수 (표시 제한 전) */
+  primaryTotal: number;
+  /** 기본 추천과 같은 카테고리·예산·관심사·제외 기준을 통과했지만 선택한 연령대 추천이 아닌 선물 */
+  otherAges: Recommendation[];
+  /** 다른 연령대 후보 수 (표시 제한 전) */
+  otherAgesTotal: number;
+  /** 기본 추천이 부족할 때 조건 하나를 바꿔 찾은 대안 (기본 결과와 중복 없음) */
+  alternatives: Alternative[];
   diagnostics: Diagnostics;
   /** 실제로 적용한 예산 (최대 예산 반영) */
   budget: BudgetWindow | null;
-  /** 예산을 한 단계 넓히는 제안 (없으면 null) */
+  /** 예산을 한 단계 바꾸는 제안. 바꾸면 관심사 등 조건에 맞는 새 후보가 실제로 생길 때만 있다 */
   budgetStep: BudgetStep | null;
 };
 
@@ -1752,6 +1784,14 @@ function inCategory(gift: Gift, category: Category | null): boolean {
   return !category || gift.category === category;
 }
 
+/**
+ * 관심사 조건: 고른 관심사가 없으면 제한하지 않고, 여러 개면 그중 하나 이상(OR)과 일치해야 한다.
+ * 일치 여부는 선물 데이터의 interests 태그로만 판단한다.
+ */
+export function matchesInterests(gift: Gift, interests: readonly Interest[]): boolean {
+  return interests.length === 0 || gift.interests.some((interest) => interests.includes(interest));
+}
+
 /** 제외 조건을 통과하는지. unknown은 확정하지 않고 남긴다 (화면에서 확인 필요로 표시) */
 export function passesExclusions(gift: Gift, conditions: Pick<Conditions, "excludeScent" | "excludeSize">): boolean {
   if (conditions.excludeScent && gift.scent === "yes") return false;
@@ -1766,74 +1806,92 @@ export function needsTaste(gift: Gift): boolean {
 
 const UNSURE_TASTE_PENALTY = 6;
 
-function rankGifts(pool: Gift[], conditions: Conditions, budget: BudgetWindow | null): Recommendation[] {
-  const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
-
-  const scored = pool.map((gift): Recommendation => {
-    const matchedInterests = gift.interests.filter((i) => conditions.interests.includes(i));
-    const relationOk = conditions.relation ? gift.relations.includes(conditions.relation) : false;
-    const occasionOk = conditions.occasion ? gift.occasions.includes(conditions.occasion) : false;
-    const ageFit = ageFitOf(gift, targetAge);
-    const budgetFit = budget ? giftBudgetFit(gift, budget) : null;
-    const tastePenalty = conditions.unsureTaste && needsTaste(gift);
-
-    const score =
-      matchedInterests.length * 3 +
-      (relationOk ? 2 : 0) +
-      (occasionOk ? 2 : 0) +
-      (targetAge ? (ageFit === "match" ? 2 : ageFit === "common" ? 1 : 0) : 0) +
-      gift.popularity / 100 -
-      (tastePenalty ? UNSURE_TASTE_PENALTY : 0);
-
-    const matchedConditions = [
-      relationOk && conditions.relation,
-      occasionOk && conditions.occasion,
-      targetAge && ageFit === "match" && targetAge,
-      ...matchedInterests.map((interest) => `관심사 ${interest}`),
-    ].filter((value): value is string => Boolean(value));
-
-    const cautions: string[] = [];
-    if (tastePenalty) {
-      cautions.push(
-        gift.size === "required"
-          ? "사이즈를 알아야 고를 수 있어 순위를 낮췄어요."
-          : "향 취향을 알아야 고를 수 있어 순위를 낮췄어요.",
-      );
-    }
-    if (conditions.excludeScent && gift.scent === "unknown") cautions.push("향이 있는지는 제품마다 달라요. 구매 전 확인해 주세요.");
-    if (conditions.excludeSize && gift.size === "unknown") cautions.push("사이즈 선택이 필요한지는 제품마다 달라요.");
-
-    const productRank = (product: Product) => {
-      const ages = productAges(product, gift);
-      return (
-        (isVerified(product) ? 8 : 0) +
-        (budget && productBudgetFit(product, budget) === "fit" ? 4 : 0) +
-        (targetAge && ages?.includes(targetAge) ? 2 : 0) +
-        (getKakaoGiftUrl(product) ? 1 : 0)
-      );
-    };
-    const products = gift.products
-      .filter((product) => !budget || productBudgetFit(product, budget) !== "none")
-      .sort((a, b) => productRank(b) - productRank(a));
-
-    return {
-      gift,
-      score,
-      reason: gift.reason,
-      budgetNote: budget ? budgetNoteFor(gift, budget) : null,
-      matchedConditions,
-      matchedInterests,
-      budgetFit,
-      products,
-      ageFit,
-      cautions,
-    };
-  });
-
-  return scored.sort((a, b) => b.score - a.score);
+/** 관심사 문구. 하나면 "여행 관심사", 여러 개면 "여행·게임 중 하나 이상의 관심사" */
+export function interestPhrase(interests: readonly Interest[]): string {
+  return interests.length === 1 ? `${interests[0]} 관심사` : `${interests.join("·")} 중 하나 이상의 관심사`;
 }
 
-/** 소분류마다 가장 잘 맞는 하나씩 먼저 두고, 남은 자리는 추천 순서대로 채운다 */
+function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | null): Recommendation {
+  const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
+  const matchedInterests = gift.interests.filter((i) => conditions.interests.includes(i));
+  const relationOk = conditions.relation ? gift.relations.includes(conditions.relation) : false;
+  const occasionOk = conditions.occasion ? gift.occasions.includes(conditions.occasion) : false;
+  const ageFit = ageFitOf(gift, targetAge);
+  const budgetFit = budget ? giftBudgetFit(gift, budget) : null;
+  const tastePenalty = conditions.unsureTaste && needsTaste(gift);
+
+  const rest =
+    (relationOk ? 2 : 0) +
+    (occasionOk ? 2 : 0) +
+    (targetAge ? (ageFit === "match" ? 2 : ageFit === "common" ? 1 : 0) : 0) -
+    (tastePenalty ? UNSURE_TASTE_PENALTY : 0);
+  const relevance: Relevance = { interests: matchedInterests.length, rest };
+
+  const matchedConditions = [
+    relationOk && conditions.relation,
+    occasionOk && conditions.occasion,
+    targetAge && ageFit === "match" && targetAge,
+    ...matchedInterests.map((interest) => `관심사 ${interest}`),
+  ].filter((value): value is string => Boolean(value));
+
+  // 추천 근거: 선물 데이터의 태그(관심사·관계·목적·연령)로 확인되는 것만 쓴다
+  const evidence: string[] = [];
+  if (matchedInterests.length > 0) {
+    evidence.push(`관심사 ${matchedInterests.join("·")}: 이 선물의 관심사 태그(${gift.interests.join("·")})와 일치해요.`);
+  }
+  if (relationOk) evidence.push(`관계: ${conditions.relation}에게 추천하는 선물로 분류돼 있어요.`);
+  if (occasionOk) evidence.push(`목적: ${conditions.occasion} 선물로 분류돼 있어요.`);
+  if (targetAge && ageFit === "match") evidence.push(`연령대: ${targetAge} 추천 선물로 분류돼 있어요.`);
+  if (targetAge && ageFit === "common") evidence.push("연령대: 연령 구분 없이 추천하는 공통 선물이에요.");
+
+  const unmatchedConditions = [
+    conditions.relation && !relationOk && `관계 ${conditions.relation}`,
+    conditions.occasion && !occasionOk && `목적 ${conditions.occasion}`,
+    targetAge && ageFit === "miss" && `연령대 ${targetAge}`,
+  ].filter((value): value is string => Boolean(value));
+
+  const cautions: string[] = [];
+  if (tastePenalty) {
+    cautions.push(
+      gift.size === "required"
+        ? "사이즈를 알아야 고를 수 있어 순위를 낮췄어요."
+        : "향 취향을 알아야 고를 수 있어 순위를 낮췄어요.",
+    );
+  }
+  if (conditions.excludeScent && gift.scent === "unknown") cautions.push("향이 있는지는 제품마다 달라요. 구매 전 확인해 주세요.");
+  if (conditions.excludeSize && gift.size === "unknown") cautions.push("사이즈 선택이 필요한지는 제품마다 달라요.");
+
+  const productRank = (product: Product) => {
+    const ages = productAges(product, gift);
+    return (
+      (isVerified(product) ? 8 : 0) +
+      (budget && productBudgetFit(product, budget) === "fit" ? 4 : 0) +
+      (targetAge && ages?.includes(targetAge) ? 2 : 0) +
+      (getKakaoGiftUrl(product) ? 1 : 0)
+    );
+  };
+  const products = gift.products
+    .filter((product) => !budget || productBudgetFit(product, budget) !== "none")
+    .sort((a, b) => productRank(b) - productRank(a));
+
+  return {
+    gift,
+    score: relevance.interests * 100 + relevance.rest + gift.popularity / 100,
+    relevance,
+    reason: gift.reason,
+    evidence,
+    unmatchedConditions,
+    budgetNote: budget ? budgetNoteFor(gift, budget) : null,
+    matchedConditions,
+    matchedInterests,
+    budgetFit,
+    products,
+    ageFit,
+    cautions,
+  };
+}
+
+/** 소분류마다 하나씩 먼저 두고, 남은 항목은 원래 순서대로 뒤에 둔다 (같은 관련성 그룹 안에서만 쓴다) */
 function diversify(items: Recommendation[]): Recommendation[] {
   const seen = new Set<string>();
   const firsts: Recommendation[] = [];
@@ -1850,15 +1908,47 @@ function diversify(items: Recommendation[]): Recommendation[] {
   return [...firsts, ...rest];
 }
 
-/** 예산 안(fit)인 후보를 먼저, 일부만 맞는(partial) 후보를 뒤에 두고 각각 소분류를 섞는다 */
-function orderByBudgetFit(items: Recommendation[]): Recommendation[] {
-  const fit = items.filter((item) => item.budgetFit !== "partial");
-  const partial = items.filter((item) => item.budgetFit === "partial");
-  return [...diversify(fit), ...diversify(partial)];
+/**
+ * 정렬 단계 (앞 단계가 우선):
+ * 1) 예산 전체 적합(fit) → 일부만 적합(partial)
+ * 2) (대안에서만) 연령대가 맞거나 공통인 선물 → 연령대가 다른 선물
+ * 3) 관심사 일치 개수 많은 순
+ * 4) 관계·목적·연령대·취향 점수 높은 순
+ * 위 단계가 모두 같은 "동등한 관련성 그룹" 안에서만 인기도 → id 순으로 놓고 소분류를 섞는다.
+ * id까지 비교하므로 같은 입력이면 항상 같은 순서가 나온다.
+ */
+function tierOf(item: Recommendation, separateAgeMiss: boolean): number[] {
+  return [
+    item.budgetFit === "partial" ? 1 : 0,
+    separateAgeMiss && item.ageFit === "miss" ? 1 : 0,
+    -item.relevance.interests,
+    -item.relevance.rest,
+  ];
 }
 
-function preferAgeFit(items: Recommendation[]): Recommendation[] {
-  return [...items.filter((i) => i.ageFit !== "miss"), ...items.filter((i) => i.ageFit === "miss")];
+function compareTier(a: number[], b: number[]): number {
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return a[i] - b[i];
+  return 0;
+}
+
+export function orderRecommendations(items: Recommendation[], separateAgeMiss = false): Recommendation[] {
+  const sorted = [...items].sort(
+    (a, b) =>
+      compareTier(tierOf(a, separateAgeMiss), tierOf(b, separateAgeMiss)) ||
+      b.gift.popularity - a.gift.popularity ||
+      (a.gift.id < b.gift.id ? -1 : a.gift.id > b.gift.id ? 1 : 0),
+  );
+  const out: Recommendation[] = [];
+  let group: Recommendation[] = [];
+  for (const item of sorted) {
+    if (group.length > 0 && compareTier(tierOf(group[0], separateAgeMiss), tierOf(item, separateAgeMiss)) !== 0) {
+      out.push(...diversify(group));
+      group = [];
+    }
+    group.push(item);
+  }
+  out.push(...diversify(group));
+  return out;
 }
 
 /**
@@ -1886,16 +1976,26 @@ export function getBudgetStep(conditions: Pick<Conditions, "budgetId" | "maxBudg
   };
 }
 
+function exclusionLabels(conditions: Conditions): string[] {
+  return [conditions.excludeScent && "향 제품 제외", conditions.excludeSize && "사이즈 선택 없는 선물"].filter(
+    (value): value is string => Boolean(value),
+  );
+}
+
 /**
  * 1) 카테고리·제외 조건으로 거르고, 예산과 겹치지 않는 후보(경계 한 점만 닿는 경우 포함)는 뺀다.
- * 2) 예산 안(fit) 후보를 먼저, 일부만 맞는(partial) 후보를 뒤에 둔다. 예산 밖 후보는 섞지 않는다.
- * 3) 그 안에서 관계·목적·연령대·관심사 점수로 정렬한다. 취향을 모르면 사이즈·향 취향이 필요한 선물은 순위를 낮춘다.
- * 4) 연령대가 맞지 않는 후보는 "다른 연령대 추천"으로 따로 둔다.
- * 5) 기본 결과가 MIN_RESULTS보다 적으면 "예산을 조금 늘리면"·"다른 카테고리" 결과를 별도로 제안한다.
+ * 2) 관심사를 골랐다면 그중 하나 이상과 일치하는 선물만 남긴다 (OR). 고르지 않았으면 제한하지 않는다.
+ *    "취향을 잘 모르겠어요"는 순서만 바꾸고 카테고리·관심사 조건은 그대로 둔다.
+ * 3) 걸러낸 뒤 정렬한다: 예산 fit → partial, 그 안에서 관심사 일치 수 → 관계·목적·연령대 점수. (orderRecommendations)
+ * 4) 연령대가 맞지 않는 후보는 "다른 연령대"로 따로 둔다.
+ * 5) 기본 추천이 MIN_RESULTS보다 적으면 조건 하나만 바꾼 대안(예산·다른 카테고리)을 별도로 만든다.
+ *    대안도 관심사·제외 조건은 유지한다. 관심사와 무관한 선물로 기본 추천을 채우지 않는다.
  */
 export function getRecommendations(conditions: Conditions, count = 6): RecommendationResult {
   const budget = resolveBudget(conditions);
   const category = conditions.category === ANY_CATEGORY ? null : conditions.category;
+  const interests = conditions.interests;
+  const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
 
   const categoryPool = GIFTS.filter((gift) => inCategory(gift, category));
   const removedByScent = conditions.excludeScent ? categoryPool.filter((g) => g.scent === "yes").length : 0;
@@ -1903,32 +2003,54 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
     ? categoryPool.filter((g) => g.size === "required" && !(conditions.excludeScent && g.scent === "yes")).length
     : 0;
   const filtered = categoryPool.filter((gift) => passesExclusions(gift, conditions));
-  const pool = filtered.filter((gift) => !budget || giftBudgetFit(gift, budget) !== "none");
+  const inBudget = filtered.filter((gift) => !budget || giftBudgetFit(gift, budget) !== "none");
+  const pool = inBudget.filter((gift) => matchesInterests(gift, interests));
 
-  const ranked = rankGifts(pool, conditions, budget);
-  const matched = orderByBudgetFit(ranked.filter((item) => item.ageFit !== "miss")).slice(0, count);
-  const others = orderByBudgetFit(ranked.filter((item) => item.ageFit === "miss")).slice(
-    0,
-    Math.max(count - matched.length, 0),
-  );
+  const ranked = pool.map((gift) => scoreGift(gift, conditions, budget));
+  const primaryAll = orderRecommendations(ranked.filter((item) => item.ageFit !== "miss"));
+  const otherAgesAll = orderRecommendations(ranked.filter((item) => item.ageFit === "miss"));
+  const primary = primaryAll.slice(0, count);
+  const otherAges = otherAgesAll.slice(0, Math.max(count - primary.length, 0));
 
-  const budgetStep = getBudgetStep(conditions);
-  const widenings: Widening[] = [];
-  if (matched.length < MIN_RESULTS) {
-    const shown = new Set([...matched, ...others].map((item) => item.gift.id));
+  // 예산 변경 제안: 바꾼 예산에서 (카테고리·관심사·제외 조건을 유지한 채) 새 후보가 실제로 생길 때만
+  const step = getBudgetStep(conditions);
+  const widePool =
+    budget && step
+      ? filtered.filter(
+          (gift) =>
+            matchesInterests(gift, interests) &&
+            giftBudgetFit(gift, budget) === "none" &&
+            giftBudgetFit(gift, step.window) !== "none",
+        )
+      : [];
+  const budgetStep: BudgetStep | null = step && widePool.length > 0 ? { ...step, newCandidates: widePool.length } : null;
+
+  const alternatives: Alternative[] = [];
+  if (primaryAll.length < MIN_RESULTS) {
+    const shown = new Set(ranked.map((item) => item.gift.id));
+    const interestKept = interests.length > 0 ? [`관심사 ${interests.join("·")} (하나 이상 일치)`] : [];
+    const ageNote = (items: Recommendation[]) => Boolean(targetAge) && items.some((item) => item.ageFit === "miss");
 
     if (budget && budgetStep) {
       const wide = budgetStep.window;
-      const widePool = filtered.filter(
-        (gift) => !shown.has(gift.id) && giftBudgetFit(gift, budget) === "none" && giftBudgetFit(gift, wide) !== "none",
+      const all = orderRecommendations(
+        widePool.filter((gift) => !shown.has(gift.id)).map((gift) => scoreGift(gift, conditions, wide)),
+        true,
       );
-      const items = orderByBudgetFit(preferAgeFit(rankGifts(widePool, conditions, wide))).slice(0, WIDEN_COUNT);
+      const items = all.slice(0, WIDEN_COUNT);
       if (items.length > 0) {
-        widenings.push({
+        const relaxesAge = ageNote(items);
+        alternatives.push({
           id: "wider-budget",
-          label: `예산을 조금 늘리면 (${wide.label})`,
-          description: `선택한 예산(${budget.label})을 넘는 선물이에요. 예산을 ${withRo(wide.label)} 늘렸을 때 고를 수 있어요.`,
+          label: `예산을 바꾸면 (${wide.label})`,
+          description: `선택한 예산(${budget.label})을 넘는 선물이에요. 예산만 ${withRo(wide.label)} 바꾸고 나머지 조건은 유지했어요.${
+            relaxesAge ? ` 일부는 ${targetAge} 추천 선물이 아니에요(연령대 조건도 완화).` : ""
+          }`,
+          changed: [`예산 ${budget.label} → ${wide.label}`, ...(relaxesAge ? [`연령대 ${targetAge} 아닌 선물 포함`] : [])],
+          kept: [...(category ? [`카테고리 ${category}`] : []), ...interestKept, ...exclusionLabels(conditions)],
+          relaxesAge,
           items,
+          total: all.length,
         });
       }
     }
@@ -1939,33 +2061,98 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
           gift.category !== category &&
           passesExclusions(gift, conditions) &&
           (!budget || giftBudgetFit(gift, budget) !== "none") &&
+          matchesInterests(gift, interests) &&
           !shown.has(gift.id),
       );
-      const items = orderByBudgetFit(preferAgeFit(rankGifts(otherPool, conditions, budget))).slice(0, WIDEN_COUNT);
+      const all = orderRecommendations(
+        otherPool.map((gift) => scoreGift(gift, conditions, budget)),
+        true,
+      );
+      const items = all.slice(0, WIDEN_COUNT);
       if (items.length > 0) {
-        widenings.push({
+        const relaxesAge = ageNote(items);
+        alternatives.push({
           id: "other-category",
-          label: "같은 예산에서 다른 카테고리 보기",
-          description: `${budget ? `예산(${budget.label})은 그대로 두고 ` : ""}${category} 말고 다른 카테고리에서 찾은 선물이에요.`,
+          label: "다른 카테고리에서 보기",
+          description: `카테고리만 ${category}에서 다른 카테고리로 바꿔 찾은 선물이에요.${
+            relaxesAge ? ` 일부는 ${targetAge} 추천 선물이 아니에요(연령대 조건도 완화).` : ""
+          }`,
+          changed: [`카테고리 ${category} → 다른 카테고리`, ...(relaxesAge ? [`연령대 ${targetAge} 아닌 선물 포함`] : [])],
+          kept: [...(budget ? [`예산 ${budget.label}`] : []), ...interestKept, ...exclusionLabels(conditions)],
+          relaxesAge,
           items,
+          total: all.length,
         });
       }
     }
   }
 
   return {
-    matched,
-    others,
-    widenings,
+    primary,
+    primaryTotal: primaryAll.length,
+    otherAges,
+    otherAgesTotal: otherAgesAll.length,
+    alternatives,
     budget,
     budgetStep,
     diagnostics: {
       inCategory: categoryPool.length,
       removedByScent,
       removedBySize,
-      outOfBudget: filtered.length - pool.length,
+      outOfBudget: filtered.length - inBudget.length,
+      removedByInterest: inBudget.length - pool.length,
     },
   };
+}
+
+export type Shortage = {
+  headline: string;
+  reasons: string[];
+};
+
+/**
+ * 기본 추천이 부족할 때의 안내 문구. 실제로 지킨 조건(카테고리·예산·관심사·연령대·제외)만 언급하고,
+ * 관계·목적처럼 순서에만 반영한 조건을 "맞는다"고 말하지 않는다. 부족하지 않으면 null.
+ */
+export function describeShortage(conditions: Conditions, result: RecommendationResult): Shortage | null {
+  if (result.primaryTotal >= MIN_RESULTS) return null;
+  const { diagnostics: d, budget } = result;
+  const category = conditions.category === ANY_CATEGORY ? null : conditions.category;
+  const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
+  const interests = conditions.interests;
+  const hard = [
+    category && "카테고리",
+    budget && "예산",
+    interests.length > 0 && "관심사",
+    targetAge && "연령대",
+    (conditions.excludeScent || conditions.excludeSize) && "제외",
+  ].filter((value): value is string => Boolean(value));
+  const hardText = hard.length > 0 ? `${hard.join("·")} 조건` : "선택한 조건";
+  const total = result.primaryTotal + result.otherAgesTotal;
+
+  let headline: string;
+  if (total === 0 && interests.length > 0 && d.removedByInterest > 0) {
+    const scope = [category && "카테고리", budget && "예산"].filter(Boolean).join("와 ");
+    headline = `${scope ? `선택한 ${scope}에서 ` : ""}${interestPhrase(interests)}에 맞는 선물 아이디어를 아직 찾지 못했어요.`;
+  } else if (total === 0) {
+    headline = `${hardText}에 맞는 선물 아이디어를 찾지 못했어요.`;
+  } else if (result.primaryTotal === 0) {
+    headline = `${targetAge} 추천 선물은 찾지 못해서, 같은 기준의 다른 연령대 선물만 보여드려요.`;
+  } else {
+    headline = `${hardText}에 맞는 기본 추천이 ${result.primaryTotal}개예요.`;
+  }
+
+  const reasons = [
+    d.removedByScent > 0 && `‘향 제품 제외’로 ${d.removedByScent}개가 빠졌어요.`,
+    d.removedBySize > 0 && `‘사이즈 선택 없는 선물’로 ${d.removedBySize}개가 빠졌어요.`,
+    d.outOfBudget > 0 &&
+      budget &&
+      `${category ? `${category} 카테고리에서 ` : ""}${d.outOfBudget}개는 참고 예산이 ${budget.label} 밖이에요.`,
+    d.removedByInterest > 0 &&
+      `예산 안 후보 중 ${d.removedByInterest}개는 ${interestPhrase(interests)}와 맞지 않아 기본 추천에서 뺐어요.`,
+  ].filter((value): value is string => Boolean(value));
+
+  return { headline, reasons };
 }
 
 /**
