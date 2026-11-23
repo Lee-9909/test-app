@@ -11,6 +11,7 @@ import {
   MAX_BUDGET_BUDGET_ID,
   parseMaxBudget,
   CATEGORY_EMOJI,
+  withRo,
   CATEGORY_OPTIONS,
   EMPTY_CONDITIONS,
   FEATURED_GIFTS,
@@ -30,6 +31,7 @@ import {
   isVerifiedProduct,
   type Alternative,
   type BudgetFit,
+  type CategoryOption,
   type Conditions,
   type Gift,
   type Interest,
@@ -399,7 +401,7 @@ function Evidence({ item }: { item: Recommendation }) {
       )}
       {item.unmatchedConditions.length > 0 && (
         <p className="text-xs leading-5 text-sub/90">
-          <span className="font-semibold text-ink">이 선물과 맞지 않는 선택 조건 </span>
+          <span className="font-semibold text-ink">추천 데이터에서 일치하지 않은 조건 </span>
           {item.unmatchedConditions.join(", ")} (추천 순서에만 반영)
         </p>
       )}
@@ -577,6 +579,84 @@ function IdeaCard({
         )}
       </div>
     </article>
+  );
+}
+
+const ALTERNATIVE_BADGE: Record<Alternative["id"], string> = {
+  "wider-budget": "예산 변경",
+  "lower-budget": "더 낮은 예산",
+  "other-category": "다른 카테고리",
+};
+
+/** 대안 하나의 내용: 무엇을 바꾸고 무엇을 유지했는지, 실제 후보 수, 카드 */
+function AlternativeBody({
+  alternative,
+  openDetailId,
+  onToggleDetail,
+  onApply,
+  ...cardActions
+}: {
+  alternative: Alternative;
+  openDetailId: string | null;
+  onToggleDetail: (id: string) => void;
+  onApply: (patch: Partial<Conditions>) => void;
+} & CardActions) {
+  return (
+    <div>
+      <p className="text-[13px] text-sub">{alternative.description}</p>
+      <div className="mb-3 mt-2 space-y-1 text-xs">
+        <p className="flex flex-wrap items-center gap-1.5">
+          <span className="text-sub/80">바꾼 조건</span>
+          {alternative.changed.map((label) => (
+            <span key={label} className="rounded-full bg-apricot/25 px-2 py-0.5 font-medium text-ink">
+              {label}
+            </span>
+          ))}
+        </p>
+        {alternative.kept.length > 0 && (
+          <p className="flex flex-wrap items-center gap-1.5">
+            <span className="text-sub/80">유지한 조건</span>
+            {alternative.kept.map((label) => (
+              <span key={label} className="rounded-full bg-cream px-2 py-0.5 font-medium text-ink">
+                {label}
+              </span>
+            ))}
+          </p>
+        )}
+        {alternative.total > alternative.items.length && (
+          <p className="text-sub/80">
+            후보 {alternative.total}개 중 {alternative.items.length}개를 보여드려요.
+          </p>
+        )}
+      </div>
+      {alternative.budgetOptions && alternative.budgetOptions.length > 0 && (
+        <div className="mb-4 flex flex-wrap gap-2" data-testid="lower-budget-options">
+          {alternative.budgetOptions.map((option) => (
+            <Pill
+              key={option.budgetId}
+              size="sm"
+              label={`예산을 ${withRo(option.label)} 바꾸기 · 새 후보 ${option.count}개${
+                option.otherAgeCount > 0 ? ` (다른 연령대 ${option.otherAgeCount}개 포함)` : ""
+              }`}
+              selected={false}
+              onClick={() => onApply(option.patch)}
+            />
+          ))}
+        </div>
+      )}
+      <div className="grid items-start gap-4 md:grid-cols-3">
+        {alternative.items.map((item) => (
+          <IdeaCard
+            key={item.gift.id}
+            item={item}
+            badge={`${ALTERNATIVE_BADGE[alternative.id]}${item.ageFit === "miss" ? " · 다른 연령대" : ""}`}
+            open={openDetailId === item.gift.id}
+            onToggle={() => onToggleDetail(item.gift.id)}
+            {...cardActions}
+          />
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -934,6 +1014,8 @@ export default function Home() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [conditions, setConditions] = useState<Conditions>(EMPTY_CONDITIONS);
   const [submitted, setSubmitted] = useState<Conditions | null>(null);
+  // 결과 화면의 카테고리 필터. 입력 폼(conditions)과 따로 관리하고, 새 검색·초기화 때 전체로 되돌린다
+  const [resultCategory, setResultCategory] = useState<CategoryOption>(ANY_CATEGORY);
   const [errors, setErrors] = useState<Partial<Record<RequiredField, string>>>({});
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [openDetailId, setOpenDetailId] = useState<string | null>(null);
@@ -955,7 +1037,12 @@ export default function Home() {
   const compareIds = compareSelection.filter((id) => wishlist.ids.includes(id));
   const compareItems = compareIds.map(findSavedItem).filter((item): item is SavedItem => item !== null);
 
-  const results = useMemo(() => (submitted ? getRecommendations(submitted, RESULT_COUNT) : null), [submitted]);
+  // 실제 추천에 쓰는 조건 = 제출한 조건 + 결과 카테고리 필터. 필터를 바꾸면 전체 데이터에서 다시 계산한다
+  const applied = useMemo(
+    () => (submitted ? { ...submitted, category: resultCategory } : null),
+    [submitted, resultCategory],
+  );
+  const results = useMemo(() => (applied ? getRecommendations(applied, RESULT_COUNT) : null), [applied]);
 
   const clearError = (key: string) =>
     setErrors((prev) => {
@@ -991,16 +1078,29 @@ export default function Home() {
     if (budgetId !== MAX_BUDGET_BUDGET_ID || conditions.budgetId === MAX_BUDGET_BUDGET_ID) setMaxBudgetInput("");
   };
 
-  /** 조건을 적용해 결과를 다시 계산한다. 다른 입력값은 그대로 유지된다 */
-  const runSearch = (raw: Conditions, scroll = true) => {
-    const next: Conditions = { ...raw, maxBudget: raw.budgetId === MAX_BUDGET_BUDGET_ID ? raw.maxBudget : null };
+  const resetResultView = () => {
+    setOpenDetailId(null);
+    setShowAllOthers(false);
+    setOpenWidening(null);
+  };
+
+  /**
+   * 조건을 적용해 결과를 다시 계산한다. 다른 입력값은 그대로 유지된다.
+   * 입력 폼에는 카테고리가 없으므로 제출 조건의 카테고리는 항상 상관없음이다.
+   * keepCategory가 false(새 검색)이면 결과 카테고리 필터도 전체로 되돌린다.
+   */
+  const runSearch = (raw: Conditions, scroll = true, keepCategory = false) => {
+    const next: Conditions = {
+      ...raw,
+      category: ANY_CATEGORY,
+      maxBudget: raw.budgetId === MAX_BUDGET_BUDGET_ID ? raw.maxBudget : null,
+    };
+    if (!keepCategory) setResultCategory(ANY_CATEGORY);
     setMaxBudgetInput(next.maxBudget ? String(next.maxBudget / 10000) : "");
     setConditions(next);
     setSubmitted(next);
     setErrors({});
-    setOpenDetailId(null);
-    setShowAllOthers(false);
-    setOpenWidening(null);
+    resetResultView();
     if (scroll) requestAnimationFrame(() => scrollToId("results"));
   };
 
@@ -1028,6 +1128,7 @@ export default function Home() {
     setConditions(EMPTY_CONDITIONS);
     setMaxBudgetInput("");
     setSubmitted(null);
+    setResultCategory(ANY_CATEGORY);
     setErrors({});
     setAdvancedOpen(false);
     setShowAllOthers(false);
@@ -1041,7 +1142,7 @@ export default function Home() {
       setMaxBudgetInput(submitted.maxBudget ? String(submitted.maxBudget / 10000) : "");
     }
     const s = submitted;
-    if (s && (s.age !== ANY_AGE || s.category !== ANY_CATEGORY || s.interests.length > 0 || s.excludeScent || s.excludeSize)) {
+    if (s && (s.age !== ANY_AGE || s.interests.length > 0 || s.excludeScent || s.excludeSize)) {
       setAdvancedOpen(true);
     }
     scrollToId("recommend");
@@ -1053,10 +1154,16 @@ export default function Home() {
     scrollToId("recommend");
   };
 
-  /** 결과 화면에서 조건 하나만 바꿔 다시 추천 (다른 입력값 유지) */
+  /** 결과 화면에서 조건 하나만 바꿔 다시 추천 (다른 입력값과 결과 카테고리 필터 유지) */
   const refine = (patch: Partial<Conditions>) => {
     if (!submitted) return;
-    runSearch({ ...submitted, ...patch }, false);
+    runSearch({ ...submitted, ...patch }, false, true);
+  };
+
+  /** 결과 카테고리만 바꿔 다시 계산 (관심사·예산 등 다른 조건 유지) */
+  const selectResultCategory = (category: CategoryOption) => {
+    setResultCategory(category);
+    resetResultView();
   };
 
   const toggleDetail = (id: string) => setOpenDetailId((prev) => (prev === id ? null : id));
@@ -1065,21 +1172,19 @@ export default function Home() {
 
   const advancedCount =
     (conditions.age !== ANY_AGE ? 1 : 0) +
-    (conditions.category !== ANY_CATEGORY ? 1 : 0) +
     conditions.interests.length +
     (conditions.excludeScent ? 1 : 0) +
     (conditions.excludeSize ? 1 : 0);
 
   const submittedBudget = results?.budget ?? null;
   const submittedAge = submitted && submitted.age !== ANY_AGE ? submitted.age : null;
-  const submittedCategory = submitted && submitted.category !== ANY_CATEGORY ? submitted.category : null;
+  const submittedCategory = submitted && resultCategory !== ANY_CATEGORY ? resultCategory : null;
   const submittedSummary = submitted
     ? [
         submitted.relation,
         submitted.occasion,
         submittedBudget?.label,
         submittedAge,
-        submittedCategory,
         submitted.interests.length > 0 &&
           `관심사 ${submitted.interests.join("·")}${submitted.interests.length > 1 ? " (하나 이상 일치)" : ""}`,
         submitted.unsureTaste && "취향 모름",
@@ -1093,16 +1198,19 @@ export default function Home() {
 
   const [best, ...rest] = results?.primary ?? [];
   const ageFallback = results?.otherAges ?? [];
-  const alternatives = results?.alternatives ?? [];
+  const alternatives = (results?.alternatives ?? []).filter((a) => a.id !== "lower-budget");
+  const lowerBudget = results?.alternatives.find((a) => a.id === "lower-budget") ?? null;
   const activeWidening = alternatives.find((w) => w.id === openWidening);
+  const categoryCounts = results?.categoryCounts;
+  const allCategoryTotal = categoryCounts ? Object.values(categoryCounts).reduce((sum, n) => sum + n, 0) : 0;
   const visibleRest = showAllOthers ? rest : rest.slice(0, INITIAL_OTHERS);
   const budgetStep = results?.budgetStep ?? null;
-  const shortage = results && submitted ? describeShortage(submitted, results) : null;
+  const shortage = results && applied ? describeShortage(applied, results) : null;
   const removedByInterest = results?.diagnostics.removedByInterest ?? 0;
   // 기본 추천에서 실제로 지킨 조건 (관계·목적은 순서에만 반영)
   const primaryRule = submitted
     ? [
-        submittedCategory && `카테고리 ${submittedCategory}`,
+        submittedCategory && `카테고리 ${submittedCategory}(결과 필터)`,
         submittedBudget && `예산 ${submittedBudget.label}`,
         submitted.interests.length > 0 &&
           (submitted.interests.length > 1
@@ -1304,7 +1412,7 @@ export default function Home() {
                   <span>
                     조건 더 설정하기
                     <span className="ml-2 text-xs font-normal text-sub/80">
-                      연령대 · 카테고리 · 관심사 · 제외 조건{advancedCount > 0 && ` (${advancedCount}개 선택됨)`}
+                      연령대 · 관심사 · 제외 조건{advancedCount > 0 && ` (${advancedCount}개 선택됨)`}
                     </span>
                   </span>
                   <span aria-hidden className={`text-sub transition-transform ${advancedOpen ? "rotate-180" : ""}`}>
@@ -1319,20 +1427,9 @@ export default function Home() {
                       <Pill key={age} label={age} selected={conditions.age === age} onClick={() => set("age", age)} />
                     ))}
                   </Question>
-                  <Question title="선물 카테고리" hint="고르면 이 카테고리 안에서만 찾아요">
-                    {CATEGORY_OPTIONS.map((category) => (
-                      <Pill
-                        key={category}
-                        label={category}
-                        emoji={category === ANY_CATEGORY ? undefined : CATEGORY_EMOJI[category]}
-                        selected={conditions.category === category}
-                        onClick={() => set("category", category)}
-                      />
-                    ))}
-                  </Question>
                   <Question
                     title="관심사"
-                    hint={`최대 ${MAX_INTERESTS}개 (${conditions.interests.length}/${MAX_INTERESTS}) · 고르면 그중 하나 이상과 맞는 선물만 추천해요`}
+                    hint={`선택 사항 · 최대 ${MAX_INTERESTS}개 (${conditions.interests.length}/${MAX_INTERESTS}) · 선택하지 않으면 전체 관심사에서 찾아요. 여러 개 선택하면 하나 이상 맞는 선물을 찾아요`}
                   >
                     {INTERESTS.map((interest) => (
                       <Pill
@@ -1430,6 +1527,55 @@ export default function Home() {
                 </div>
               </div>
 
+              {categoryCounts && (
+                <div className="mb-6" data-testid="category-filter">
+                  <div role="group" aria-label="결과 카테고리로 좁혀보기" className="flex flex-wrap gap-2">
+                    {CATEGORY_OPTIONS.map((category) => {
+                      const isAll = category === ANY_CATEGORY;
+                      const count = isAll ? allCategoryTotal : categoryCounts[category];
+                      const selected = resultCategory === category;
+                      const disabled = !isAll && count === 0 && !selected;
+                      return (
+                        <button
+                          key={category}
+                          type="button"
+                          aria-pressed={selected}
+                          disabled={disabled}
+                          data-category={category}
+                          onClick={() => selectResultCategory(category)}
+                          className={`inline-flex h-8 items-center gap-1 rounded-full border px-3 text-[13px] font-medium transition-colors ${
+                            selected
+                              ? "border-coral bg-coral text-white"
+                              : disabled
+                                ? "cursor-not-allowed border-line bg-white/60 text-sub/50"
+                                : "border-line bg-white text-ink hover:border-coral/40 hover:bg-blush"
+                          }`}
+                        >
+                          {!isAll && <span aria-hidden>{CATEGORY_EMOJI[category]}</span>}
+                          {isAll ? "전체" : category}
+                          <span className={selected ? "text-white/85" : "text-sub/80"}>{count}개</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-xs text-sub/80">
+                    카테고리별 기본 추천 후보 수예요(카드 표시 제한 전, 대안 제외). 고르면 관심사·예산 등 다른 조건은 그대로 두고 다시 찾아요.
+                    {submittedCategory && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          onClick={() => selectResultCategory(ANY_CATEGORY)}
+                          className="font-semibold text-coral-hover underline-offset-2 hover:underline"
+                        >
+                          전체 카테고리로 보기
+                        </button>
+                      </>
+                    )}
+                  </p>
+                </div>
+              )}
+
               {shortage && (
                 <div role="status" data-testid="shortage" className="mb-6 rounded-2xl border border-line bg-white px-5 py-4 text-sm leading-6 text-sub">
                   <p className="font-semibold text-ink">{shortage.headline}</p>
@@ -1441,7 +1587,7 @@ export default function Home() {
                     </ul>
                   )}
                   {submitted.interests.length > 0 && (
-                    <p className="mt-1 text-xs text-sub/80">관심사와 맞지 않는 선물로 기본 추천을 채우지 않아요.</p>
+                    <p className="mt-1 text-xs text-sub/80">관심사 태그가 일치하지 않는 선물로 기본 추천을 채우지 않아요.</p>
                   )}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {budgetStep && (
@@ -1456,7 +1602,7 @@ export default function Home() {
                       <Pill size="sm" label="관심사 조건 없이 보기" selected={false} onClick={() => refine({ interests: [] })} />
                     )}
                     {submittedCategory && (
-                      <Pill size="sm" label="카테고리 상관없음으로 보기" selected={false} onClick={() => refine({ category: ANY_CATEGORY })} />
+                      <Pill size="sm" label="전체 카테고리로 보기" selected={false} onClick={() => selectResultCategory(ANY_CATEGORY)} />
                     )}
                     {submittedAge && (
                       <Pill size="sm" label="연령대 상관없음으로 보기" selected={false} onClick={() => refine({ age: ANY_AGE })} />
@@ -1525,7 +1671,7 @@ export default function Home() {
                 <div className={best ? "mt-10 border-t border-line pt-8" : ""}>
                   <h3 className="text-lg font-bold tracking-tight text-ink sm:text-[19px]">다른 연령대 추천</h3>
                   <p className="mt-1 text-[13px] text-sub">
-                    {submittedAge} 추천 선물은 아니에요. 카테고리·예산·관심사·제외 조건은 기본 추천과 같은 기준으로 골랐고,
+                    추천 데이터에 {submittedAge} 추천 연령으로 등록되지 않은 선물이에요. 카테고리·예산·관심사·제외 조건은 기본 추천과 같은 기준으로 골랐고,
                     관계·목적은 선물마다 다를 수 있어요.
                     {results.otherAgesTotal > ageFallback.length &&
                       ` (후보 ${results.otherAgesTotal}개 중 ${ageFallback.length}개 표시)`}
@@ -1562,49 +1708,36 @@ export default function Home() {
                   </div>
                   {activeWidening && (
                     <div className="mt-5">
-                      <p className="text-[13px] text-sub">{activeWidening.description}</p>
-                      <div className="mb-3 mt-2 space-y-1 text-xs">
-                        <p className="flex flex-wrap items-center gap-1.5">
-                          <span className="text-sub/80">바꾼 조건</span>
-                          {activeWidening.changed.map((label) => (
-                            <span key={label} className="rounded-full bg-apricot/25 px-2 py-0.5 font-medium text-ink">
-                              {label}
-                            </span>
-                          ))}
-                        </p>
-                        {activeWidening.kept.length > 0 && (
-                          <p className="flex flex-wrap items-center gap-1.5">
-                            <span className="text-sub/80">유지한 조건</span>
-                            {activeWidening.kept.map((label) => (
-                              <span key={label} className="rounded-full bg-cream px-2 py-0.5 font-medium text-ink">
-                                {label}
-                              </span>
-                            ))}
-                          </p>
-                        )}
-                        {activeWidening.total > activeWidening.items.length && (
-                          <p className="text-sub/80">
-                            후보 {activeWidening.total}개 중 {activeWidening.items.length}개를 보여드려요.
-                          </p>
-                        )}
-                      </div>
-                      <div className="grid items-start gap-4 md:grid-cols-3">
-                        {activeWidening.items.map((item) => (
-                          <IdeaCard
-                            key={item.gift.id}
-                            item={item}
-                            badge={`${activeWidening.id === "wider-budget" ? "예산 변경" : "다른 카테고리"}${
-                              item.ageFit === "miss" ? " · 다른 연령대" : ""
-                            }`}
-                            open={openDetailId === item.gift.id}
-                            onToggle={() => toggleDetail(item.gift.id)}
-                            {...cardActions}
-                          />
-                        ))}
-                      </div>
+                      <AlternativeBody
+                        alternative={activeWidening}
+                        openDetailId={openDetailId}
+                        onToggleDetail={toggleDetail}
+                        onApply={refine}
+                        {...cardActions}
+                      />
                     </div>
                   )}
                 </div>
+              )}
+              {lowerBudget && (
+                <section
+                  data-testid="lower-budget"
+                  aria-labelledby="lower-budget-title"
+                  className="mt-6 rounded-2xl border border-dashed border-coral/40 bg-white/70 p-5 sm:p-6"
+                >
+                  <h3 id="lower-budget-title" className="text-base font-bold tracking-tight text-ink">
+                    {lowerBudget.label} <span className="text-sm font-semibold text-sub">· 후보 {lowerBudget.total}개</span>
+                  </h3>
+                  <div className="mt-2">
+                    <AlternativeBody
+                      alternative={lowerBudget}
+                      openDetailId={openDetailId}
+                      onToggleDetail={toggleDetail}
+                      onApply={refine}
+                      {...cardActions}
+                    />
+                  </div>
+                </section>
               )}
               <p className="mt-6 text-center text-xs leading-5 text-sub/80">
                 사진은 선물 종류를 보여주는 예시 이미지예요. ‘참고 예산’은 선물 종류의 대략적인 가격대이고, 확인된 판매 가격이 아니에요.

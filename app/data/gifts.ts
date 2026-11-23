@@ -234,7 +234,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "음향기기",
     priceMin: 80000,
     priceMax: 250000,
-    interests: ["음악", "IT", "운동"],
+    interests: ["음악", "IT"],
     relations: ["연인", "친구", "형제자매"],
     occasions: ["생일", "기념일", "졸업", "크리스마스"],
     ages: ["10대", "20대", "30대"],
@@ -250,7 +250,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "향수",
     priceMin: 50000,
     priceMax: 200000,
-    interests: ["뷰티", "패션"],
+    interests: ["뷰티"],
     relations: ["연인", "친구"],
     occasions: ["생일", "기념일", "크리스마스"],
     ages: ["20대", "30대", "40대"],
@@ -267,7 +267,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "생활용품",
     priceMin: 20000,
     priceMax: 50000,
-    interests: ["운동", "여행", "요리"],
+    interests: [],
     relations: ["직장동료", "친구", "선생님", "형제자매"],
     occasions: ["감사", "생일", "졸업"],
     ages: ["10대", "20대", "30대", "40대", "50대"],
@@ -284,7 +284,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "신발",
     priceMin: 80000,
     priceMax: 200000,
-    interests: ["운동", "패션", "여행"],
+    interests: ["운동", "패션"],
     relations: ["연인", "부모님", "형제자매"],
     occasions: ["생일", "기념일", "졸업"],
     ages: ["10대", "20대", "30대", "40대", "50대", "60대 이상"],
@@ -301,7 +301,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "도서",
     priceMin: 15000,
     priceMax: 30000,
-    interests: ["독서", "여행", "요리"],
+    interests: ["독서"],
     relations: ["선생님", "친구", "직장동료", "부모님"],
     occasions: ["감사", "졸업", "생일"],
     ages: ["10대", "20대", "30대", "40대", "50대", "60대 이상"],
@@ -333,7 +333,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "홈프래그런스",
     priceMin: 20000,
     priceMax: 60000,
-    interests: ["뷰티", "요리"],
+    interests: [],
     relations: ["직장동료", "친구", "부모님", "선생님"],
     occasions: ["집들이", "감사", "크리스마스"],
     ages: ["20대", "30대", "40대", "50대"],
@@ -350,7 +350,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "PC주변기기",
     priceMin: 60000,
     priceMax: 200000,
-    interests: ["IT", "게임"],
+    interests: ["IT"],
     relations: ["친구", "연인", "형제자매", "직장동료"],
     occasions: ["생일", "졸업", "크리스마스"],
     ages: ["10대", "20대", "30대"],
@@ -366,7 +366,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "주방",
     priceMin: 30000,
     priceMax: 80000,
-    interests: ["요리", "독서"],
+    interests: ["요리"],
     relations: ["부모님", "직장동료", "선생님", "친구"],
     occasions: ["집들이", "감사", "생일"],
     ages: ["20대", "30대", "40대", "50대", "60대 이상"],
@@ -383,7 +383,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "게임",
     priceMin: 10000,
     priceMax: 100000,
-    interests: ["게임", "IT"],
+    interests: ["게임"],
     relations: ["친구", "형제자매"],
     occasions: ["생일", "졸업", "크리스마스"],
     ages: ["10대", "20대"],
@@ -399,7 +399,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "마사지",
     priceMin: 60000,
     priceMax: 250000,
-    interests: ["운동", "여행"],
+    interests: [],
     relations: ["부모님", "선생님"],
     occasions: ["감사", "생일", "기념일"],
     ages: ["40대", "50대", "60대 이상"],
@@ -449,7 +449,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "여행",
     priceMin: 20000,
     priceMax: 50000,
-    interests: ["여행", "패션", "뷰티"],
+    interests: ["여행"],
     relations: ["친구", "연인", "형제자매"],
     occasions: ["생일", "졸업"],
     ages: ["20대", "30대"],
@@ -533,7 +533,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "의류",
     priceMin: 50000,
     priceMax: 150000,
-    interests: ["패션", "운동"],
+    interests: ["패션"],
     relations: ["친구", "형제자매", "연인"],
     occasions: ["생일", "졸업", "크리스마스"],
     ages: ["10대", "20대", "30대"],
@@ -614,7 +614,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "가방",
     priceMin: 50000,
     priceMax: 200000,
-    interests: ["패션", "여행"],
+    interests: ["패션"],
     relations: ["연인", "친구", "형제자매"],
     occasions: ["생일", "크리스마스"],
     ages: ["10대", "20대", "30대", "40대"],
@@ -630,7 +630,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "가방",
     priceMin: 80000,
     priceMax: 250000,
-    interests: ["패션", "여행"],
+    interests: ["패션"],
     relations: ["친구", "형제자매", "연인"],
     occasions: ["졸업", "생일"],
     ages: ["10대", "20대", "30대"],
@@ -646,7 +646,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "가방",
     priceMin: 20000,
     priceMax: 50000,
-    interests: ["패션", "독서"],
+    interests: ["패션"],
     relations: ["친구", "직장동료", "형제자매"],
     occasions: ["생일", "감사", "졸업"],
     ages: ["10대", "20대", "30대"],
@@ -663,7 +663,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "패션소품",
     priceMin: 100000,
     priceMax: 400000,
-    interests: ["패션", "뷰티"],
+    interests: ["패션"],
     relations: ["연인"],
     occasions: ["기념일", "생일", "크리스마스"],
     ages: ["20대", "30대"],
@@ -695,7 +695,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "패션소품",
     priceMin: 30000,
     priceMax: 60000,
-    interests: ["패션", "운동"],
+    interests: ["패션"],
     relations: ["친구", "형제자매"],
     occasions: ["생일", "크리스마스"],
     ages: ["10대", "20대", "30대"],
@@ -744,7 +744,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "향수",
     priceMin: 200000,
     priceMax: 400000,
-    interests: ["뷰티", "패션"],
+    interests: ["뷰티"],
     relations: ["연인"],
     occasions: ["기념일", "생일"],
     ages: ["20대", "30대", "40대"],
@@ -792,7 +792,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "스킨케어",
     priceMin: 10000,
     priceMax: 30000,
-    interests: ["뷰티", "운동"],
+    interests: ["뷰티"],
     relations: ["친구", "직장동료", "형제자매"],
     occasions: ["생일", "감사"],
     ages: ["10대", "20대", "30대"],
@@ -824,7 +824,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "메이크업",
     priceMin: 20000,
     priceMax: 60000,
-    interests: ["뷰티", "패션"],
+    interests: ["뷰티"],
     relations: ["친구", "연인", "형제자매"],
     occasions: ["생일", "크리스마스"],
     ages: ["10대", "20대", "30대"],
@@ -840,7 +840,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "뷰티디바이스",
     priceMin: 200000,
     priceMax: 600000,
-    interests: ["뷰티", "IT"],
+    interests: ["뷰티"],
     relations: ["연인", "부모님", "형제자매"],
     occasions: ["생일", "기념일", "크리스마스"],
     ages: ["20대", "30대", "40대", "50대"],
@@ -857,7 +857,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "홈프래그런스",
     priceMin: 30000,
     priceMax: 100000,
-    interests: ["뷰티"],
+    interests: [],
     relations: ["친구", "직장동료", "연인"],
     occasions: ["집들이", "크리스마스", "감사"],
     ages: ["20대", "30대", "40대"],
@@ -905,7 +905,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "인테리어",
     priceMin: 30000,
     priceMax: 150000,
-    interests: ["IT", "독서"],
+    interests: [],
     relations: ["친구", "연인", "형제자매"],
     occasions: ["집들이", "생일", "크리스마스"],
     ages: ["10대", "20대", "30대", "40대"],
@@ -921,7 +921,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "인테리어",
     priceMin: 150000,
     priceMax: 400000,
-    interests: ["독서"],
+    interests: [],
     relations: ["부모님", "형제자매", "친구"],
     occasions: ["집들이"],
     ages: ["30대", "40대", "50대"],
@@ -969,7 +969,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "카메라",
     priceMin: 100000,
     priceMax: 250000,
-    interests: ["여행", "IT"],
+    interests: ["여행"],
     relations: ["친구", "연인", "형제자매"],
     occasions: ["생일", "졸업", "크리스마스"],
     ages: ["10대", "20대", "30대"],
@@ -1014,7 +1014,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "건강식품",
     priceMin: 50000,
     priceMax: 200000,
-    interests: ["운동"],
+    interests: [],
     relations: ["부모님", "선생님", "직장동료"],
     occasions: ["감사", "생일"],
     ages: ["40대", "50대", "60대 이상"],
@@ -1029,7 +1029,7 @@ const BASE_GIFTS: GiftSeed[] = [
     subcategory: "마사지",
     priceMin: 100000,
     priceMax: 300000,
-    interests: ["운동"],
+    interests: [],
     relations: ["부모님"],
     occasions: ["감사", "생일"],
     ages: ["50대", "60대 이상"],
@@ -1154,7 +1154,7 @@ const BASE_GIFTS: GiftSeed[] = [
     custom: true,
     priceMin: 30000,
     priceMax: 80000,
-    interests: ["여행"],
+    interests: [],
     relations: ["연인", "부모님", "친구"],
     occasions: ["기념일", "생일", "졸업"],
     reason: "함께한 추억을 한 권에 담아 두고두고 꺼내 볼 수 있어요.",
@@ -1543,10 +1543,23 @@ export type Recommendation = {
   cautions: string[];
 };
 
-export type AlternativeId = "wider-budget" | "other-category";
+export type AlternativeId = "wider-budget" | "lower-budget" | "other-category";
+
+/** 낮은 예산 대안에서 고를 수 있는 예산 구간. 버튼을 눌렀을 때만 patch를 적용한다 */
+export type LowerBudgetOption = {
+  budgetId: string;
+  label: string;
+  /** 이 구간으로 바꾸면 새로 생기는 후보 수 (현재 예산과 겹치는 후보는 세지 않음) */
+  count: number;
+  /** count 중 선택한 연령대 추천이 아닌 후보 수 */
+  otherAgeCount: number;
+  patch: Partial<Conditions>;
+};
 
 /** 기본 추천과 분리해서 보여주는, 조건 하나를 바꿔 찾은 대안 */
 export type Alternative = {
+  /** lower-budget에서만: 구간별 후보 수와 예산 변경 버튼 (가까운 구간부터) */
+  budgetOptions?: LowerBudgetOption[];
   id: AlternativeId;
   label: string;
   description: string;
@@ -1609,6 +1622,11 @@ export type RecommendationResult = {
   budget: BudgetWindow | null;
   /** 예산을 한 단계 바꾸는 제안. 바꾸면 관심사 등 조건에 맞는 새 후보가 실제로 생길 때만 있다 */
   budgetStep: BudgetStep | null;
+  /**
+   * 카테고리별 기본 추천 후보 수 (표시 제한 전, 대안·다른 연령대 제외).
+   * 선택한 카테고리와 무관하게 나머지 조건(예산·관심사·연령대·제외)으로 전체 데이터에서 센다.
+   */
+  categoryCounts: Record<Category, number>;
 };
 
 /** 기본 결과가 이 수보다 적으면 조건 넓히기를 제안한다 */
@@ -1737,15 +1755,16 @@ function overlapText(range: PriceRange, budget: PriceWindow): string {
 }
 
 /** 예산 판정 설명. 배지(fit/partial)와 같은 판정에서 나온다 */
-export function budgetNoteFor(gift: Gift, budget: BudgetWindow): string | null {
+/** budgetWord: 대안처럼 사용자가 고르지 않은 예산으로 판정할 때는 "바꾼 예산" 등으로 바꿔 쓴다 */
+export function budgetNoteFor(gift: Gift, budget: BudgetWindow, budgetWord = "선택한 예산"): string | null {
   const range = { min: gift.priceMin, max: gift.priceMax };
   const fit = rangeBudgetFit(range, budget);
   const giftRange = formatPrice(gift);
   if (fit === "fit") {
-    return `참고 예산(${giftRange}) 전체가 선택한 예산(${budget.label}) 안에 있어요. 실제 가격은 제품마다 달라요.`;
+    return `참고 예산(${giftRange}) 전체가 ${budgetWord}(${budget.label}) 안에 있어요. 실제 가격은 제품마다 달라요.`;
   }
   if (fit === "partial") {
-    return `참고 예산(${giftRange}) 중 ${overlapText(range, budget)} 구간만 선택한 예산(${budget.label})에 들어가요. 예산에 맞는 제품인지 가격을 확인해 주세요.`;
+    return `참고 예산(${giftRange}) 중 ${overlapText(range, budget)} 구간만 ${budgetWord}(${budget.label})에 들어가요. 예산에 맞는 제품인지 가격을 확인해 주세요.`;
   }
   return null;
 }
@@ -1811,7 +1830,7 @@ export function interestPhrase(interests: readonly Interest[]): string {
   return interests.length === 1 ? `${interests[0]} 관심사` : `${interests.join("·")} 중 하나 이상의 관심사`;
 }
 
-function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | null): Recommendation {
+function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | null, budgetWord?: string): Recommendation {
   const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
   const matchedInterests = gift.interests.filter((i) => conditions.interests.includes(i));
   const relationOk = conditions.relation ? gift.relations.includes(conditions.relation) : false;
@@ -1881,7 +1900,7 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
     reason: gift.reason,
     evidence,
     unmatchedConditions,
-    budgetNote: budget ? budgetNoteFor(gift, budget) : null,
+    budgetNote: budget ? budgetNoteFor(gift, budget, budgetWord) : null,
     matchedConditions,
     matchedInterests,
     budgetFit,
@@ -1910,8 +1929,8 @@ function diversify(items: Recommendation[]): Recommendation[] {
 
 /**
  * 정렬 단계 (앞 단계가 우선):
- * 1) 예산 전체 적합(fit) → 일부만 적합(partial)
- * 2) (대안에서만) 연령대가 맞거나 공통인 선물 → 연령대가 다른 선물
+ * 1) (대안에서만) 연령대가 맞거나 공통인 선물 → 연령대가 다른 선물 (따로 구분해 뒤에 둔다)
+ * 2) 예산 전체 적합(fit) → 일부만 적합(partial)
  * 3) 관심사 일치 개수 많은 순
  * 4) 관계·목적·연령대·취향 점수 높은 순
  * 위 단계가 모두 같은 "동등한 관련성 그룹" 안에서만 인기도 → id 순으로 놓고 소분류를 섞는다.
@@ -1919,8 +1938,8 @@ function diversify(items: Recommendation[]): Recommendation[] {
  */
 function tierOf(item: Recommendation, separateAgeMiss: boolean): number[] {
   return [
-    item.budgetFit === "partial" ? 1 : 0,
     separateAgeMiss && item.ageFit === "miss" ? 1 : 0,
+    item.budgetFit === "partial" ? 1 : 0,
     -item.relevance.interests,
     -item.relevance.rest,
   ];
@@ -1988,7 +2007,7 @@ function exclusionLabels(conditions: Conditions): string[] {
  *    "취향을 잘 모르겠어요"는 순서만 바꾸고 카테고리·관심사 조건은 그대로 둔다.
  * 3) 걸러낸 뒤 정렬한다: 예산 fit → partial, 그 안에서 관심사 일치 수 → 관계·목적·연령대 점수. (orderRecommendations)
  * 4) 연령대가 맞지 않는 후보는 "다른 연령대"로 따로 둔다.
- * 5) 기본 추천이 MIN_RESULTS보다 적으면 조건 하나만 바꾼 대안(예산·다른 카테고리)을 별도로 만든다.
+ * 5) 기본 추천이 MIN_RESULTS보다 적으면 조건 하나만 바꾼 대안(예산 상향·예산 하향·다른 카테고리)을 별도로 만든다.
  *    대안도 관심사·제외 조건은 유지한다. 관심사와 무관한 선물로 기본 추천을 채우지 않는다.
  */
 export function getRecommendations(conditions: Conditions, count = 6): RecommendationResult {
@@ -2030,11 +2049,15 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
     const shown = new Set(ranked.map((item) => item.gift.id));
     const interestKept = interests.length > 0 ? [`관심사 ${interests.join("·")} (하나 이상 일치)`] : [];
     const ageNote = (items: Recommendation[]) => Boolean(targetAge) && items.some((item) => item.ageFit === "miss");
+    const ageText = (relaxesAge: boolean) =>
+      relaxesAge ? ` 일부는 추천 데이터에 ${targetAge} 추천 연령으로 등록되지 않은 선물이에요(연령대 조건도 완화).` : "";
+    const ageChanged = (relaxesAge: boolean) => (relaxesAge ? [`연령대 ${targetAge} 데이터 미일치 선물 포함`] : []);
+    const categoryKept = category ? [`카테고리 ${category}`] : [];
 
     if (budget && budgetStep) {
       const wide = budgetStep.window;
       const all = orderRecommendations(
-        widePool.filter((gift) => !shown.has(gift.id)).map((gift) => scoreGift(gift, conditions, wide)),
+        widePool.filter((gift) => !shown.has(gift.id)).map((gift) => scoreGift(gift, conditions, wide, "바꾼 예산")),
         true,
       );
       const items = all.slice(0, WIDEN_COUNT);
@@ -2043,14 +2066,59 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
         alternatives.push({
           id: "wider-budget",
           label: `예산을 바꾸면 (${wide.label})`,
-          description: `선택한 예산(${budget.label})을 넘는 선물이에요. 예산만 ${withRo(wide.label)} 바꾸고 나머지 조건은 유지했어요.${
-            relaxesAge ? ` 일부는 ${targetAge} 추천 선물이 아니에요(연령대 조건도 완화).` : ""
-          }`,
-          changed: [`예산 ${budget.label} → ${wide.label}`, ...(relaxesAge ? [`연령대 ${targetAge} 아닌 선물 포함`] : [])],
-          kept: [...(category ? [`카테고리 ${category}`] : []), ...interestKept, ...exclusionLabels(conditions)],
+          description: `선택한 예산(${budget.label})을 넘는 선물이에요. 예산만 ${withRo(wide.label)} 바꾸고 나머지 조건은 유지했어요.${ageText(relaxesAge)}`,
+          changed: [`예산 ${budget.label} → ${wide.label}`, ...ageChanged(relaxesAge)],
+          kept: [...categoryKept, ...interestKept, ...exclusionLabels(conditions)],
           relaxesAge,
           items,
           total: all.length,
+        });
+      }
+    }
+
+    // 더 낮은 예산: 현재 예산과 겹치지 않고 아래 구간과 겹치는 후보. 여러 구간에 걸친 선물은 가장 가까운 구간에 한 번만 넣는다
+    if (budget) {
+      const index = BUDGETS.findIndex((b) => b.id === conditions.budgetId);
+      const lowerBudgets = BUDGETS.slice(0, Math.max(index, 0)).reverse();
+      const base = filtered.filter(
+        (gift) => matchesInterests(gift, interests) && giftBudgetFit(gift, budget) === "none" && !shown.has(gift.id),
+      );
+      const assigned = new Map<string, Budget>();
+      const budgetOptions: LowerBudgetOption[] = [];
+      for (const lower of lowerBudgets) {
+        const candidates = base.filter((gift) => giftBudgetFit(gift, lower) !== "none");
+        if (candidates.length === 0) continue;
+        budgetOptions.push({
+          budgetId: lower.id,
+          label: lower.label,
+          count: candidates.length,
+          otherAgeCount: candidates.filter((gift) => ageFitOf(gift, targetAge) === "miss").length,
+          patch: { budgetId: lower.id, maxBudget: null },
+        });
+        for (const gift of candidates) if (!assigned.has(gift.id)) assigned.set(gift.id, lower);
+      }
+      const all = orderRecommendations(
+        base
+          .filter((gift) => assigned.has(gift.id))
+          .map((gift) => {
+            const lower = assigned.get(gift.id)!;
+            return scoreGift(gift, conditions, { min: lower.min, max: lower.max, label: lower.label }, "바꾼 예산");
+          }),
+        true,
+      );
+      const items = all.slice(0, WIDEN_COUNT);
+      if (items.length > 0) {
+        const relaxesAge = ageNote(items);
+        alternatives.push({
+          id: "lower-budget",
+          label: "더 낮은 예산에서 찾은 선물",
+          description: `선택한 예산(${budget.label})보다 참고 예산이 낮은 선물이에요. 예산만 낮췄고 나머지 조건은 유지했어요. 아래 버튼을 눌러야 예산이 바뀌어요.${ageText(relaxesAge)}`,
+          changed: [`예산 ${budget.label} → 더 낮은 예산`, ...ageChanged(relaxesAge)],
+          kept: [...categoryKept, ...interestKept, ...exclusionLabels(conditions)],
+          relaxesAge,
+          items,
+          total: all.length,
+          budgetOptions,
         });
       }
     }
@@ -2074,10 +2142,8 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
         alternatives.push({
           id: "other-category",
           label: "다른 카테고리에서 보기",
-          description: `카테고리만 ${category}에서 다른 카테고리로 바꿔 찾은 선물이에요.${
-            relaxesAge ? ` 일부는 ${targetAge} 추천 선물이 아니에요(연령대 조건도 완화).` : ""
-          }`,
-          changed: [`카테고리 ${category} → 다른 카테고리`, ...(relaxesAge ? [`연령대 ${targetAge} 아닌 선물 포함`] : [])],
+          description: `카테고리만 ${category}에서 다른 카테고리로 바꿔 찾은 선물이에요.${ageText(relaxesAge)}`,
+          changed: [`카테고리 ${category} → 다른 카테고리`, ...ageChanged(relaxesAge)],
           kept: [...(budget ? [`예산 ${budget.label}`] : []), ...interestKept, ...exclusionLabels(conditions)],
           relaxesAge,
           items,
@@ -2087,6 +2153,18 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
     }
   }
 
+  // 카테고리별 기본 추천 후보 수: 선택한 카테고리와 무관하게 같은 기준(예산·관심사·연령대·제외)으로 센다
+  const countPool = GIFTS.filter(
+    (gift) =>
+      passesExclusions(gift, conditions) &&
+      (!budget || giftBudgetFit(gift, budget) !== "none") &&
+      matchesInterests(gift, interests) &&
+      ageFitOf(gift, targetAge) !== "miss",
+  );
+  const categoryCounts = Object.fromEntries(
+    CATEGORIES.map((c) => [c, countPool.filter((gift) => gift.category === c).length]),
+  ) as Record<Category, number>;
+
   return {
     primary,
     primaryTotal: primaryAll.length,
@@ -2095,6 +2173,7 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
     alternatives,
     budget,
     budgetStep,
+    categoryCounts,
     diagnostics: {
       inCategory: categoryPool.length,
       removedByScent,
@@ -2112,7 +2191,8 @@ export type Shortage = {
 
 /**
  * 기본 추천이 부족할 때의 안내 문구. 실제로 지킨 조건(카테고리·예산·관심사·연령대·제외)만 언급하고,
- * 관계·목적처럼 순서에만 반영한 조건을 "맞는다"고 말하지 않는다. 부족하지 않으면 null.
+ * 관계·목적처럼 순서에만 반영한 조건을 "맞는다"고 말하지 않는다.
+ * 후보가 없을 때는 그런 선물이 없다고 단정하지 않고 "현재 등록된 선물" 범위의 한계로 설명한다. 부족하지 않으면 null.
  */
 export function describeShortage(conditions: Conditions, result: RecommendationResult): Shortage | null {
   if (result.primaryTotal >= MIN_RESULTS) return null;
@@ -2132,14 +2212,14 @@ export function describeShortage(conditions: Conditions, result: RecommendationR
 
   let headline: string;
   if (total === 0 && interests.length > 0 && d.removedByInterest > 0) {
-    const scope = [category && "카테고리", budget && "예산"].filter(Boolean).join("와 ");
-    headline = `${scope ? `선택한 ${scope}에서 ` : ""}${interestPhrase(interests)}에 맞는 선물 아이디어를 아직 찾지 못했어요.`;
+    const scope = [budget && `${budget.label} 예산`, category && `${category} 카테고리`].filter(Boolean).join("·");
+    headline = `현재 등록된 선물 중 ${scope ? `${scope}에서 ` : ""}${interestPhrase(interests)}에 맞는 아이디어가 없어요.`;
   } else if (total === 0) {
-    headline = `${hardText}에 맞는 선물 아이디어를 찾지 못했어요.`;
+    headline = `현재 등록된 선물 중 ${hardText}에 맞는 아이디어가 없어요.`;
   } else if (result.primaryTotal === 0) {
-    headline = `${targetAge} 추천 선물은 찾지 못해서, 같은 기준의 다른 연령대 선물만 보여드려요.`;
+    headline = `현재 등록된 선물 중 ${targetAge} 추천 연령으로 등록된 아이디어가 없어서, 같은 기준의 다른 연령대 선물만 보여드려요.`;
   } else {
-    headline = `${hardText}에 맞는 기본 추천이 ${result.primaryTotal}개예요.`;
+    headline = `현재 등록된 선물 중 ${hardText}에 맞는 기본 추천은 ${result.primaryTotal}개예요.`;
   }
 
   const reasons = [
@@ -2149,7 +2229,7 @@ export function describeShortage(conditions: Conditions, result: RecommendationR
       budget &&
       `${category ? `${category} 카테고리에서 ` : ""}${d.outOfBudget}개는 참고 예산이 ${budget.label} 밖이에요.`,
     d.removedByInterest > 0 &&
-      `예산 안 후보 중 ${d.removedByInterest}개는 ${interestPhrase(interests)}와 맞지 않아 기본 추천에서 뺐어요.`,
+      `예산 안 후보 중 ${d.removedByInterest}개는 추천 데이터의 관심사 태그가 선택한 관심사(${interests.join("·")})와 일치하지 않아 기본 추천에서 뺐어요.`,
   ].filter((value): value is string => Boolean(value));
 
   return { headline, reasons };

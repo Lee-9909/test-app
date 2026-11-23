@@ -296,11 +296,11 @@ test("대표 사례: 친구/생일/리빙/여행/10~20만원 — 여행 태그 �
   const r = getRecommendations(cond, 7);
   for (const item of [...r.primary, ...r.otherAges]) assert.ok(item.gift.interests.includes("여행"), item.gift.id);
   for (const id of ["kitchen-appliance", "cookware"]) assert.ok(!ids([...r.primary, ...r.otherAges]).includes(id), id);
-  // 리빙에서 여행 태그가 있는 건 텀블러(2~5만원)뿐이라 이 예산에서는 기본 추천이 비어 있다
+  // 태그 정리 후 리빙에는 여행 태그가 있는 선물이 없어 기본 추천이 비어 있다
   assert.equal(r.primaryTotal, 0);
   const shortage = describeShortage(cond, r)!;
-  assert.equal(shortage.headline, "선택한 카테고리와 예산에서 여행 관심사에 맞는 선물 아이디어를 아직 찾지 못했어요.");
-  assert.ok(shortage.reasons.some((reason) => reason.includes("여행 관심사와 맞지 않아")));
+  assert.equal(shortage.headline, "현재 등록된 선물 중 10~20만원 예산·리빙 카테고리에서 여행 관심사에 맞는 아이디어가 없어요.");
+  assert.ok(shortage.reasons.some((reason) => reason.includes("관심사 태그가 선택한 관심사(여행)와 일치하지 않아")));
   // 20만원 초과로 바꿔도 리빙·여행 후보가 생기지 않으므로 예산 변경을 제안하지 않는다
   assert.equal(r.budgetStep, null);
   assert.ok(!r.alternatives.some((a) => a.id === "wider-budget"));
@@ -357,9 +357,10 @@ test("6개 카테고리 × 9개 관심사 × 5개 예산: 기본 추천은 카�
           assert.ok(alt.total >= alt.items.length, label);
           for (const item of alt.items) {
             assert.ok(item.gift.interests.includes(interest), `${label} 대안 ${item.gift.id}`);
-            if (alt.id === "wider-budget") {
+            if (alt.id === "wider-budget" || alt.id === "lower-budget") {
               assert.equal(item.gift.category, category, label);
               assert.equal(giftBudgetFit(item.gift, b), "none", label);
+              if (alt.id === "lower-budget") assert.ok(item.gift.priceMin < b.min || b.min === 0, label);
             } else {
               assert.notEqual(item.gift.category, category, label);
               assert.notEqual(giftBudgetFit(item.gift, b), "none", label);
@@ -536,4 +537,154 @@ test("관심사 때문에 빠진 후보 수 = 관심사를 해제했을 때 늘�
     without.primaryTotal + without.otherAgesTotal - (r.primaryTotal + r.otherAgesTotal),
     r.diagnostics.removedByInterest,
   );
+});
+
+// ───────── 낮은 예산 대안 ─────────
+
+test("낮은 예산 대안: 취미/여행/10~20만원 — 여러 구간에 걸친 여행 파우치는 한 번만, 구간별 후보 수와 예산 변경 patch", () => {
+  const cond: Conditions = { ...friend, category: "취미", interests: ["여행"], budgetId: "10-20" };
+  const r = getRecommendations(cond, 7);
+  const lower = r.alternatives.find((a) => a.id === "lower-budget")!;
+  assert.ok(lower, "낮은 예산 대안이 있어야 함");
+  assert.equal(lower.label, "더 낮은 예산에서 찾은 선물");
+  // 여행 파우치(2~5만원)는 3~5만원·3만원 이하 두 구간에 걸치지만 목록에는 한 번만
+  assert.deepEqual(ids(lower.items), ["travel-pouch"]);
+  assert.deepEqual(
+    lower.budgetOptions!.map((o) => [o.budgetId, o.count]),
+    [["3-5", 1], ["under-3", 1]],
+  );
+  // 가까운 구간(3~5만원)으로 판정한 예산 설명은 "선택한 예산"이라고 하지 않는다
+  assert.match(lower.items[0].budgetNote!, /바꾼 예산\(3~5만원\)/);
+  // 버튼 patch는 예산만 바꾼다. 적용하면 그 후보가 기본 추천에 생기고 나머지 조건은 그대로
+  const option = lower.budgetOptions![0];
+  assert.deepEqual(option.patch, { budgetId: "3-5", maxBudget: null });
+  const after = getRecommendations({ ...cond, ...option.patch }, 7);
+  assert.ok(ids(after.primary).includes("travel-pouch"));
+  for (const item of after.primary) {
+    assert.equal(item.gift.category, "취미");
+    assert.ok(item.gift.interests.includes("여행"));
+  }
+  // 예산 상향 제안 로직은 그대로 유지 (이 조합은 20만원 초과에 여행 후보가 없어 제안 없음)
+  assert.equal(r.budgetStep, null);
+  assertNoDuplicates(r, "취미/여행 낮은 예산");
+});
+
+test("낮은 예산 대안: 조건 유지·중복 없음·현재 예산과 겹치지 않음·연령대 구분 (전체 조합)", () => {
+  let seen = 0;
+  const ages = ["상관없음", "20대", "50대 이상"] as const;
+  for (const category of CATEGORY_OPTIONS) {
+    for (const interest of [...INTERESTS, null]) {
+      for (const b of BUDGETS) {
+        for (const age of ages) {
+          const cond: Conditions = {
+            ...friend,
+            age,
+            category,
+            interests: interest ? [interest] : [],
+            budgetId: b.id,
+            excludeScent: interest === "뷰티",
+          };
+          const r = getRecommendations(cond, 7);
+          const lower = r.alternatives.find((a) => a.id === "lower-budget");
+          if (!lower) continue;
+          seen++;
+          const label = `${category}/${interest}/${b.label}/${age}`;
+          assert.ok(lower.items.length > 0 && lower.total >= lower.items.length, label);
+          assert.equal(new Set(ids(lower.items)).size, lower.items.length, `${label} 중복`);
+          for (const item of lower.items) {
+            if (category !== "상관없음") assert.equal(item.gift.category, category, label);
+            if (interest) assert.ok(item.gift.interests.includes(interest), label);
+            if (cond.excludeScent) assert.notEqual(item.gift.scent, "yes", label);
+            assert.equal(giftBudgetFit(item.gift, b), "none", `${label} 현재 예산과 겹침`);
+            assert.ok(item.gift.priceMin < b.min, `${label} 더 낮은 예산이 아님`);
+          }
+          // 연령대가 다른 후보는 뒤에 두고 표시한다
+          const firstMiss = lower.items.findIndex((i) => i.ageFit === "miss");
+          if (firstMiss >= 0) {
+            assert.ok(lower.items.slice(firstMiss).every((i) => i.ageFit === "miss"), `${label} 연령대 구분`);
+            assert.ok(lower.relaxesAge && /연령대 조건도 완화/.test(lower.description), label);
+          }
+          // 구간 버튼: 현재보다 낮은 구간만, 가까운 순, 실제 후보가 있는 구간만
+          const order = lower.budgetOptions!.map((o) => BUDGETS.findIndex((x) => x.id === o.budgetId));
+          assert.deepEqual(order, [...order].sort((x, y) => y - x), label);
+          for (const option of lower.budgetOptions!) {
+            assert.ok(option.count > 0 && option.otherAgeCount <= option.count, label);
+            assert.ok(BUDGETS.findIndex((x) => x.id === option.budgetId) < BUDGETS.findIndex((x) => x.id === b.id), label);
+            const before = getRecommendations(cond, 100);
+            const beforeIds = new Set([...ids(before.primary), ...ids(before.otherAges)]);
+            const after = getRecommendations({ ...cond, ...option.patch }, 100);
+            const fresh = [...after.primary, ...after.otherAges].filter((i) => !beforeIds.has(i.gift.id));
+            assert.equal(fresh.length, option.count, `${label} ${option.label} 후보 수`);
+          }
+          assertNoDuplicates(r, label);
+        }
+      }
+    }
+  }
+  assert.ok(seen > 0);
+});
+
+test("최대 예산을 넣은 20만원 초과에서도 낮은 예산 대안은 아래 구간을 제안한다", () => {
+  const cond: Conditions = { ...friend, category: "취미", interests: ["게임"], budgetId: "over-20", maxBudget: 300000 };
+  const r = getRecommendations(cond, 7);
+  const lower = r.alternatives.find((a) => a.id === "lower-budget")!;
+  assert.ok(lower);
+  assert.ok(lower.budgetOptions!.every((o) => o.patch.maxBudget === null && o.patch.budgetId !== "over-20"));
+});
+
+// ───────── 결과 카테고리 필터 ─────────
+
+test("카테고리별 후보 수 = 그 카테고리로 다시 계산한 기본 추천 후보 수, 합계 = 전체", () => {
+  for (const b of BUDGETS) {
+    for (const interests of [[], ["여행"], ["게임", "음악"]] as Interest[][]) {
+      for (const age of ["상관없음", "30대"] as const) {
+        const cond: Conditions = { ...friend, age, interests, budgetId: b.id };
+        const all = getRecommendations(cond, 7);
+        let sum = 0;
+        for (const category of CATEGORIES) {
+          const filtered = getRecommendations({ ...cond, category }, 7);
+          assert.equal(all.categoryCounts[category], filtered.primaryTotal, `${b.label}/${interests}/${category}`);
+          // 결과 필터를 바꿔도 다른 카테고리 개수는 그대로 (필터와 무관하게 계산)
+          assert.deepEqual(filtered.categoryCounts, all.categoryCounts);
+          sum += filtered.primaryTotal;
+        }
+        assert.equal(sum, all.primaryTotal);
+      }
+    }
+  }
+});
+
+test("여행 관심사만 고르면 여러 카테고리의 여행 선물이 기본 추천에 나온다", () => {
+  const categories = new Set<string>();
+  for (const b of BUDGETS) {
+    const r = getRecommendations({ ...friend, interests: ["여행"], budgetId: b.id }, 100);
+    for (const item of [...r.primary, ...r.otherAges]) {
+      assert.ok(item.gift.interests.includes("여행"));
+      categories.add(item.gift.category);
+    }
+  }
+  assert.ok(categories.size >= 2, `여행 카테고리: ${[...categories]}`);
+});
+
+test("카테고리 전체일 때는 '다른 카테고리' 대안을 만들지 않는다", () => {
+  for (const interest of INTERESTS) {
+    for (const b of BUDGETS) {
+      const r = getRecommendations({ ...friend, interests: [interest], budgetId: b.id }, 7);
+      assert.ok(!r.alternatives.some((a) => a.id === "other-category"));
+    }
+  }
+});
+
+test("안내 문구: 후보가 없을 때 존재 자체를 단정하지 않고 등록된 데이터 범위로 설명", () => {
+  for (const category of CATEGORY_OPTIONS) {
+    for (const interest of INTERESTS) {
+      for (const b of BUDGETS) {
+        const cond: Conditions = { ...friend, category, interests: [interest], budgetId: b.id };
+        const shortage = describeShortage(cond, getRecommendations(cond, 7));
+        if (!shortage) continue;
+        assert.match(shortage.headline, /^현재 등록된 선물 중/);
+        assert.doesNotMatch(shortage.headline, /존재하지|찾지 못했|모든 조건/);
+      }
+    }
+  }
 });
