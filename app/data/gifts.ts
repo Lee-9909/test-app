@@ -1,5 +1,6 @@
 import { KAKAO_PRODUCTS } from "./kakao-products";
 import { OFFICIAL_PRODUCTS } from "./official-products";
+import { PRICE_COMPARE_PRODUCTS } from "./price-compare-products";
 
 export const AGES = ["10대", "20대", "30대", "40대", "50대", "60대 이상"] as const;
 /** 받는 분의 연령대 (추천 필터용). 50대·60대 이상은 "50대 이상"으로 묶는다 */
@@ -207,6 +208,17 @@ export type OfficialProductSeed = ProductSeed & {
   /** 공식몰에서 확인한 날짜 (YYYY-MM-DD) */
   checkedAt: string;
   /** 출처 설명 (예: "로지텍 공식 온라인 스토어") */
+  source: string;
+};
+
+/** 가격 비교 사이트(다나와 등) 상품 페이지에서 판매가를 직접 읽어 확인한 상품 (price-compare-products.ts에 입력) */
+export type PriceCompareProductSeed = ProductSeed & {
+  giftId: string;
+  /** 같은 모델·색상의 가격 비교 페이지 */
+  priceCompareUrl: string;
+  /** 페이지를 읽은 날짜 (YYYY-MM-DD) */
+  checkedAt: string;
+  /** 출처 설명 (판매처와 사이트의 가격갱신일 포함) */
   source: string;
 };
 
@@ -1011,6 +1023,21 @@ const BASE_GIFTS: GiftSeed[] = [
     detail: "상대 휴대폰이 무선 충전을 지원하는지 먼저 확인하세요.",
   },
   {
+    id: "wireless-mouse",
+    name: "무선 마우스",
+    emoji: "🖱️",
+    category: "디지털",
+    subcategory: "PC주변기기",
+    // 참고 예산: 확인한 판매가(로지텍 M185 16,900원·M171 19,890원, HP 400 30,900원·HP 420 39,000원, 2026-11-23)를 포함하는 범위
+    priceMin: 15000,
+    priceMax: 40000,
+    interests: ["IT"],
+    relations: ["친구", "직장동료", "형제자매"],
+    occasions: ["생일", "졸업", "감사"],
+    reason: "컴퓨터나 노트북을 쓰는 분이 매일 손에 쥐는 실용적인 선물이에요.",
+    detail: "USB 수신기·블루투스 같은 연결 방식과 손 크기에 맞는지 확인하세요.",
+  },
+  {
     id: "tablet",
     name: "태블릿·전자책 리더기",
     emoji: "📱",
@@ -1370,6 +1397,7 @@ const GIFT_TRAITS: Record<string, { scent: ScentInfo; size: SizeInfo; checks: st
   blanket: { scent: "no", size: "unknown", checks: ["크기", "세탁기 사용 가능 여부"] },
   "instant-camera": { scent: "no", size: "none", checks: ["전용 필름 가격", "필름을 함께 선물할지"] },
   charger: { scent: "no", size: "none", checks: ["받는 분 휴대폰의 무선 충전 지원 여부"] },
+  "wireless-mouse": { scent: "no", size: "none", checks: ["연결 방식 (USB 수신기·블루투스)", "손 크기와 쥐는 방식"] },
   tablet: { scent: "no", size: "none", checks: ["주 용도 (필기·독서·영상)", "화면 크기와 저장 용량"] },
   "red-ginseng": { scent: "no", size: "none", checks: ["복용 중인 약이 있다면 성분", "섭취 형태 (스틱형 등)"] },
   "foot-massager": { scent: "no", size: "unknown", checks: ["발 크기에 맞는지", "온열 기능과 강도 조절"] },
@@ -1447,7 +1475,7 @@ if (process.env.NODE_ENV !== "production") {
       console.warn(`[gifts] "${gift.id}"의 속성(GIFT_TRAITS)이 없어요. 향·사이즈를 unknown으로 둡니다.`);
     }
   }
-  for (const item of [...KAKAO_PRODUCTS, ...OFFICIAL_PRODUCTS]) {
+  for (const item of [...KAKAO_PRODUCTS, ...OFFICIAL_PRODUCTS, ...PRICE_COMPARE_PRODUCTS]) {
     if (!BASE_GIFTS.some((gift) => gift.id === item.giftId)) {
       console.warn(`[kakao-products] 알 수 없는 giftId "${item.giftId}" (${item.brand} ${item.model})`);
     }
@@ -1473,6 +1501,7 @@ export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => {
         // 직접 확인한 카카오 상품을 먼저 두고, 기존 대표 제품을 뒤에 붙인다
         ...KAKAO_PRODUCTS.filter((item) => item.giftId === gift.id),
         ...OFFICIAL_PRODUCTS.filter((item) => item.giftId === gift.id),
+        ...PRICE_COMPARE_PRODUCTS.filter((item) => item.giftId === gift.id),
         ...(PRODUCTS[gift.id] ?? []),
       ].map((seed) => toProduct(seed, gift.id)),
     ),

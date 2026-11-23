@@ -5,4 +5,10 @@
 
 | 파일 | 상품 (브랜드 · 모델 · 색상) | 출처 | 사용 근거 | 확인 날짜 |
 |---|---|---|---|---|
-| (아직 없음) | | | | |
+| logitech-m171-blue.jpg | 로지텍 · M171 무선 마우스 · 블루 | [File:Logitech M171 Blue Mouse.jpg](https://commons.wikimedia.org/wiki/File:Logitech_M171_Blue_Mouse.jpg) (Wikimedia Commons, 작성자 Kskhh, 본인 촬영 2021-05-12) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0). Commons 썸네일을 받아 자르거나 수정하지 않았음. 화면에 작성자·라이선스·원본 링크를 표시함 | 2026-11-23 |
+
+### 모델·색상 대조 기록
+- **logitech-m171-blue.jpg**
+  - 대조한 것: 원본 설명("A picture of Logitech M171 Blue Mouse")과 분류(Logitech M171, Blue computer mice), 사진 속 형태(파란 상판, 검은 테두리, 같은 색으로 양각된 logitech 로고)를 확인했습니다.
+  - 근거 페이지: 다나와 '로지텍 M171 (정품) (블루)' 제품 페이지, 판매처 상품명 '로지텍코리아 M171 무선 마우스 블루'.
+  - 한계: 로지텍 공식 미국 페이지에는 검정 색상만 표시돼, 블루 색상을 공식 페이지에서 직접 확인하지는 못했습니다.

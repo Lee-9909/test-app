@@ -198,7 +198,7 @@ test("취향을 잘 모르겠어요: 사이즈·향이 필요한 선물 순위�
 });
 
 test("결과가 없으면 진단 정보와 다음 예산을 돌려준다", () => {
-  const r = getRecommendations({ ...base, budgetId: "under-3", category: "디지털" }, 7);
+  const r = getRecommendations({ ...base, budgetId: "under-3", category: "건강" }, 7);
   assert.equal(allItems(r).length, 0);
   assert.ok(r.diagnostics.outOfBudget > 0);
   assert.deepEqual(r.budgetStep?.patch, { budgetId: "3-5", maxBudget: null });
@@ -717,4 +717,50 @@ test("확인된 상품은 확인 가격이 속한 예산 구간의 추천 결과
       assert.ok(item.products.some((p) => p.id === product.id), `${product.id}: 카드의 브랜드 상품 목록에 없음`);
     }
   }
+});
+
+// ───────── 실제 브랜드 상품 등록 ─────────
+
+test("윙스팬(공식몰 확인)은 취미 › 보드게임 › 5~10만원 추천의 브랜드 상품에 사진 없이 나온다", () => {
+  const r = getRecommendations({ ...EMPTY_CONDITIONS, relation: "친구", occasion: "생일", budgetId: "5-10", category: "취미" }, 100);
+  const card = r.primary.find((i) => i.gift.id === "board-game");
+  assert.ok(card, "보드게임 카드가 있어야 함");
+  const wingspan = card.products.find((p) => p.model === "윙스팬")!;
+  assert.ok(wingspan);
+  assert.equal(wingspan.price, 74250);
+  assert.equal(wingspan.checkedAt, "2026-11-23");
+  assert.equal(wingspan.officialUrl, "https://www.koreaboardgames.com/product/detail?prdCd=PD2024002230YYCP");
+  assert.equal(wingspan.image, undefined);
+  assert.equal(productBudgetFit(wingspan, budget("5-10")), "fit");
+  assert.ok(getProductLinks(wingspan).some((l) => l.label === "공식몰에서 보기"));
+});
+
+test("무선 마우스: 3만원 이하 디지털 추천에 나오고, 정확히 30,000원도 3만원 이하에 포함된다", () => {
+  const r = getRecommendations({ ...EMPTY_CONDITIONS, relation: "친구", occasion: "생일", budgetId: "under-3", category: "디지털" }, 100);
+  const card = r.primary.find((i) => i.gift.id === "wireless-mouse");
+  assert.ok(card, "무선 마우스 카드");
+  assert.deepEqual(
+    card.products.map((p) => `${p.model} ${p.color} ${p.price}`).sort(),
+    ["M171 무선 마우스 블루 19890", "M185 무선 마우스 블루 16900"],
+  );
+  for (const p of card.products) assert.equal(productBudgetFit(p, budget("under-3")), "fit");
+  // 기존 무선 충전 거치대의 예산 하한(3만원)은 그대로라 3만원 이하에서는 나오지 않는다
+  assert.equal(GIFTS.find((g) => g.id === "charger")!.priceMin, 30000);
+  assert.ok(!r.primary.some((i) => i.gift.id === "charger"));
+  // 경계: 확인 가격이 정확히 30,000원이면 3만원 이하(fit), 3~5만원에는 들지 않음
+  const mouse = GIFTS.find((g) => g.id === "wireless-mouse")!;
+  assert.equal(productBudgetFit(fakeProduct(30000, true), budget("under-3")), "fit");
+  assert.equal(productBudgetFit(fakeProduct(30000, true), budget("3-5")), "none");
+  assert.notEqual(giftBudgetFit(mouse, budget("under-3")), "none", "30,000원 상품을 담을 수 있게 선물 종류 범위가 3만원 이하와 겹침");
+  // 관심사 IT로도 찾을 수 있다
+  const it = getRecommendations({ ...EMPTY_CONDITIONS, relation: "친구", occasion: "생일", budgetId: "under-3", interests: ["IT"] }, 100);
+  assert.ok(it.primary.some((i) => i.gift.id === "wireless-mouse"));
+});
+
+test("실제 사진은 M171 블루에만 연결되고 출처·이용 조건이 기록돼 있다", () => {
+  const withPhoto = GIFTS.flatMap((g) => g.products).filter((p) => p.image);
+  assert.deepEqual(withPhoto.map((p) => p.id), ["wireless-mouse--로지텍-m171-무선-마우스"]);
+  assert.match(withPhoto[0].imageCredit!, /CC BY-SA 4\.0/);
+  assert.equal(withPhoto[0].imageType, "product");
+  assert.equal(withPhoto[0].linkType, "price-compare");
 });

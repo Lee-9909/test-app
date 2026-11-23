@@ -321,11 +321,16 @@ function CheckPoints({ gift, title = "선택 전 확인할 점" }: { gift: Gift;
   );
 }
 
+/** 확인한 판매가는 반올림하지 않고 원 단위 그대로 보여준다 (예: 74,250원) */
+function exactWon(value: number): string {
+  return `${value.toLocaleString("ko-KR")}원`;
+}
+
 function ProductPriceText({ product }: { product: Product }) {
   if (isVerifiedProduct(product)) {
     return (
       <span className="text-[13px] font-semibold text-ink">
-        {formatWon(product.price)}
+        {exactWon(product.price)}
         <span className="ml-1 text-[11px] font-normal text-sub/80">({product.checkedAt} 확인 가격)</span>
       </span>
     );
@@ -338,6 +343,7 @@ function productBadge(product: Product): string {
   if (!isVerifiedProduct(product)) return "예시 상품";
   if (product.kakaoGiftUrl) return "확인된 상품 · 카카오 선물하기";
   if (getOfficialUrl(product)) return "확인된 상품 · 공식몰";
+  if (product.priceCompareUrl) return "확인된 상품 · 가격비교";
   return "확인된 상품";
 }
 
@@ -427,10 +433,13 @@ function ProductList({
                     {product.color && <span className="ml-1 text-xs font-normal text-sub">({product.color})</span>}
                   </span>
                   <ProductPriceText product={product} />
+                  {isVerifiedProduct(product) && product.source && (
+                    <span className="block text-[11px] leading-4 text-sub/80">가격 출처: {product.source}</span>
+                  )}
                   <PhotoCredit product={product} />
                 </span>
               </span>
-              <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+              <span className="flex w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:shrink-0">
                 {getProductLinks(product).map((link) => (
                   <ExternalLink key={link.url} link={link} name={name} variant="text" className="h-8 px-2.5 text-[13px]" />
                 ))}
@@ -589,7 +598,7 @@ function IdeaCard({
           {verified && (
             <p className="text-[13px] text-ink">
               <span className="mr-1 text-xs text-sub/80">확인 가격</span>
-              {formatWon(verified.price)} ({verified.brand} {verified.model}, {verified.checkedAt} 확인)
+              {exactWon(verified.price)} ({verified.brand} {verified.model}, {verified.checkedAt} 확인)
             </p>
           )}
         </div>

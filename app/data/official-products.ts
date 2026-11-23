@@ -20,4 +20,15 @@ import type { OfficialProductSeed } from "./gifts";
  *
  * 사진 게시 근거를 확인하지 못한 상품은 여기에 넣지 말고 docs/product-candidates.md 후보 목록에 남깁니다.
  */
-export const OFFICIAL_PRODUCTS: OfficialProductSeed[] = [];
+export const OFFICIAL_PRODUCTS: OfficialProductSeed[] = [
+  {
+    giftId: "board-game",
+    brand: "코리아보드게임즈",
+    model: "윙스팬",
+    // 확인 당시 판매가 (정가 99,000원에서 25% 할인 표시, 할인 종료일 표시 없음). 1~5명, 40~70분, 만 14세 이상
+    price: 74250,
+    officialUrl: "https://www.koreaboardgames.com/product/detail?prdCd=PD2024002230YYCP",
+    checkedAt: "2026-11-23",
+    source: "코리아보드게임즈 공식 온라인몰 판매가 (정가 99,000원, 25% 할인가)",
+  },
+];
