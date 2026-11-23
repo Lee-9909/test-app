@@ -1910,8 +1910,7 @@ export default function Home() {
         </div>
 
         <div className="border-t border-line">
-          <div className={`${CONTAINER} flex flex-col gap-1.5 py-5 text-xs text-sub/80 sm:flex-row sm:items-center sm:justify-between`}>
-            <p>© 2026 GiftFinder. All rights reserved.</p>
+          <div className={`${CONTAINER} py-5 text-xs text-sub/80`}>
             <p>사진은 선물 종류를 보여주는 예시 이미지이며, 참고 예산은 확인된 판매 가격이 아니에요.</p>
           </div>
         </div>
