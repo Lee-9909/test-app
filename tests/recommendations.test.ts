@@ -231,6 +231,15 @@ test("데이터 정합성: 속성·확인할 점·이미지 파일", () => {
       // 확인 날짜가 없는 상품은 가격·판매 정보가 확인된 것처럼 다루지 않는다
       if (!product.checkedAt) assert.equal(product.kakaoGiftUrl, undefined);
       assert.equal(product.imageType, product.image ? "product" : "none");
+      if (!product.checkedAt) assert.equal(product.officialUrl, undefined, `${product.id} 확인 날짜 없는 공식몰 링크`);
+      if (product.image) {
+        // 개별 상품 사진은 상품 전용 폴더의 실제 사진만. 선물 종류 예시 사진을 재사용하지 않는다
+        assert.ok(product.image.startsWith("/images/products/"), `${product.id} 사진 경로`);
+        assert.notEqual(product.image, gift.image, `${product.id} 예시 사진 재사용`);
+        assert.ok(existsSync(join(process.cwd(), "public", product.image)), `${product.id} 사진 파일`);
+        assert.ok(product.imageCredit, `${product.id} 사진 출처`);
+        assert.ok(product.imageSourceUrl?.startsWith("https://"), `${product.id} 사진 근거 링크`);
+      }
     }
   }
 });
@@ -685,6 +694,27 @@ test("안내 문구: 후보가 없을 때 존재 자체를 단정하지 않고 �
         assert.match(shortage.headline, /^현재 등록된 선물 중/);
         assert.doesNotMatch(shortage.headline, /존재하지|찾지 못했|모든 조건/);
       }
+    }
+  }
+});
+
+test("확인된 상품은 확인 가격이 속한 예산 구간의 추천 결과에서 실제로 찾을 수 있다", () => {
+  for (const gift of GIFTS) {
+    for (const product of gift.products.filter((p) => p.checkedAt)) {
+      const bucket = BUDGETS.find((b) => priceInBudget(product.price, b))!;
+      // 선물 종류 참고 예산으로 먼저 거르므로, 겹치지 않으면 저가 상품이 결과에서 빠진다
+      assert.notEqual(
+        giftBudgetFit(gift, bucket),
+        "none",
+        `${product.id}(${product.price}원)이 ${bucket.label}에서 빠짐: ${gift.id} 참고 예산을 확인 가격까지 넓히거나 다른 선물 종류에 연결하세요`,
+      );
+      const r = getRecommendations(
+        { ...EMPTY_CONDITIONS, budgetId: bucket.id, relation: gift.relations[0], occasion: gift.occasions[0] },
+        100,
+      );
+      const item = [...r.primary, ...r.otherAges].find((i) => i.gift.id === gift.id);
+      assert.ok(item, `${product.id}: ${bucket.label} 추천에 ${gift.id}가 없음`);
+      assert.ok(item.products.some((p) => p.id === product.id), `${product.id}: 카드의 브랜드 상품 목록에 없음`);
     }
   }
 });

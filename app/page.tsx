@@ -26,6 +26,8 @@ import {
   formatPrice,
   formatWon,
   getIdeaLink,
+  getImageSourceUrl,
+  getOfficialUrl,
   getProductLinks,
   getRecommendations,
   isVerifiedProduct,
@@ -331,6 +333,59 @@ function ProductPriceText({ product }: { product: Product }) {
   return <span className="text-xs text-sub/80">가격 미확인</span>;
 }
 
+/** 확인된 상품의 출처 구분 (카카오 선물하기 / 브랜드 공식몰) */
+function productBadge(product: Product): string {
+  if (!isVerifiedProduct(product)) return "예시 상품";
+  if (product.kakaoGiftUrl) return "확인된 상품 · 카카오 선물하기";
+  if (getOfficialUrl(product)) return "확인된 상품 · 공식몰";
+  return "확인된 상품";
+}
+
+/**
+ * 개별 브랜드 상품의 실제 사진. 상품 데이터(product.image)에 게시 근거를 확인한 사진이 있을 때만 보여준다.
+ * 선물 종류의 예시 사진(gift.image)으로 대신하지 않는다.
+ */
+function ProductPhoto({ product, className, sizes }: { product: Product; className: string; sizes: string }) {
+  const [failed, setFailed] = useState(false);
+  if (!product.image || failed) return null;
+  return (
+    <span className={`relative block shrink-0 overflow-hidden rounded-lg border border-line bg-white ${className}`}>
+      <Image
+        src={product.image}
+        alt={`${product.brand} ${product.model}${product.color ? ` ${product.color}` : ""} 상품 사진`}
+        fill
+        sizes={sizes}
+        className="object-contain"
+        onError={() => setFailed(true)}
+      />
+    </span>
+  );
+}
+
+/** 사진 출처와 사용 근거 링크 */
+function PhotoCredit({ product }: { product: Product }) {
+  if (!product.image || !product.imageCredit) return null;
+  const url = getImageSourceUrl(product);
+  return (
+    <span className="block text-[11px] leading-4 text-sub/80" data-testid="product-photo-credit">
+      사진 출처:{" "}
+      {url ? (
+        <a
+          href={url}
+          target="_blank"
+          rel="noopener noreferrer"
+          aria-label={`${product.brand} ${product.model} 사진 출처 ${product.imageCredit} (새 탭)`}
+          className="underline underline-offset-2 hover:text-ink"
+        >
+          {product.imageCredit}
+        </a>
+      ) : (
+        product.imageCredit
+      )}
+    </span>
+  );
+}
+
 /** 브랜드·모델이 특정된 상품 목록. 확인되지 않은 가격은 보여주지 않는다 */
 function ProductList({
   products,
@@ -344,26 +399,40 @@ function ProductList({
   if (products.length === 0) return null;
   return (
     <div>
-      <p className="mb-1 text-[13px] font-semibold text-ink">브랜드 상품 예시</p>
-      <p className="mb-2 text-xs text-sub/80">실제 판매 중인 모델 예시예요. 가격과 판매 상태는 연결된 페이지에서 확인해 주세요.</p>
+      <p className="mb-1 text-[13px] font-semibold text-ink">브랜드 상품</p>
+      <p className="mb-2 text-xs text-sub/80">
+        ‘확인된 상품’은 표시한 날짜에 판매 페이지에서 직접 확인한 가격이고, ‘예시 상품’은 가격을 확인하지 않은 모델 예시예요.
+        현재 가격과 판매 상태는 연결된 페이지에서 확인해 주세요.
+      </p>
       <ul className="divide-y divide-line rounded-xl border border-line bg-white">
         {products.map((product) => {
           const name = `${product.brand} ${product.model}`;
           return (
-            <li key={product.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5 text-sm">
-              <span className="min-w-0 flex-1">
-                <span className="block text-xs text-sub/80">
-                  {product.brand}
-                  <span className="ml-1.5 rounded bg-line/70 px-1.5 py-px text-[10px] font-medium text-sub">
-                    {isVerifiedProduct(product) ? "확인된 상품" : "예시 상품"}
+            <li key={product.id} data-product-id={product.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-3.5 py-2.5 text-sm">
+              <span className="flex min-w-0 flex-1 items-start gap-3">
+                <ProductPhoto product={product} sizes="72px" className="h-[54px] w-[72px]" />
+                <span className="min-w-0 flex-1">
+                  <span className="block text-xs text-sub/80">
+                    {product.brand}
+                    <span
+                      className={`ml-1.5 rounded px-1.5 py-px text-[10px] font-medium ${
+                        isVerifiedProduct(product) ? "bg-blush text-coral-hover" : "bg-line/70 text-sub"
+                      }`}
+                    >
+                      {productBadge(product)}
+                    </span>
                   </span>
+                  <span className="block font-medium text-ink">
+                    {product.model}
+                    {product.color && <span className="ml-1 text-xs font-normal text-sub">({product.color})</span>}
+                  </span>
+                  <ProductPriceText product={product} />
+                  <PhotoCredit product={product} />
                 </span>
-                <span className="block font-medium text-ink">{product.model}</span>
-                <ProductPriceText product={product} />
               </span>
               <span className="flex shrink-0 flex-wrap items-center gap-1.5">
                 {getProductLinks(product).map((link) => (
-                  <ExternalLink key={link.type} link={link} name={name} variant="text" className="h-8 px-2.5 text-[13px]" />
+                  <ExternalLink key={link.url} link={link} name={name} variant="text" className="h-8 px-2.5 text-[13px]" />
                 ))}
                 <SaveButton
                   saved={isSaved(product.id)}
@@ -780,6 +849,9 @@ function SavedThumb({ item }: { item: SavedItem }) {
   if (item.kind === "idea") {
     return <GiftPhoto gift={item.gift} sizes="96px" className="aspect-[4/3] w-20 shrink-0 rounded-xl" />;
   }
+  if (item.product.image) {
+    return <ProductPhoto product={item.product} sizes="96px" className="aspect-[4/3] w-20 rounded-xl" />;
+  }
   return (
     <div className="flex aspect-[4/3] w-20 shrink-0 items-center justify-center rounded-xl bg-cream text-center text-[10px] leading-tight text-sub/80">
       상품 사진
@@ -963,6 +1035,13 @@ function CompareDialog({ items, onClose }: { items: SavedItem[]; onClose: () => 
                 >
                   {item.kind === "idea" ? (
                     <GiftPhoto gift={item.gift} sizes="(min-width: 768px) 320px, 100vw" className="aspect-[4/3] rounded-xl" />
+                  ) : item.product.image ? (
+                    <div>
+                      <ProductPhoto product={item.product} sizes="(min-width: 768px) 320px, 100vw" className="aspect-[4/3] w-full rounded-xl" />
+                      <span className="mt-1 block">
+                        <PhotoCredit product={item.product} />
+                      </span>
+                    </div>
                   ) : (
                     <div className="flex aspect-[4/3] items-center justify-center rounded-xl bg-cream text-sm text-sub/80">
                       확인된 상품 사진이 없어요
@@ -993,7 +1072,7 @@ function CompareDialog({ items, onClose }: { items: SavedItem[]; onClose: () => 
                   <div className="mt-auto flex flex-col gap-2">
                     {savedLinks(item).map((link, index) => (
                       <ExternalLink
-                        key={link.type}
+                        key={link.url}
                         link={link}
                         name={name}
                         variant={index === 0 ? "solid" : "outline"}

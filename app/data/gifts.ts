@@ -1,4 +1,5 @@
 import { KAKAO_PRODUCTS } from "./kakao-products";
+import { OFFICIAL_PRODUCTS } from "./official-products";
 
 export const AGES = ["10대", "20대", "30대", "40대", "50대", "60대 이상"] as const;
 /** 받는 분의 연령대 (추천 필터용). 50대·60대 이상은 "50대 이상"으로 묶는다 */
@@ -167,10 +168,17 @@ export type Product = {
   checkedAt?: string;
   /** 직접 확인한 카카오 선물하기 상품 링크 (https://gift.kakao.com/...) */
   kakaoGiftUrl?: string;
-  /** 상품 사진. 확인된 실제 상품 사진만 넣는다 (지금은 없음) */
+  /** 직접 확인한 브랜드 공식 온라인몰 상품 링크 (https). 카카오 링크와 구분해서 둔다 */
+  officialUrl?: string;
+  /**
+   * 이 모델·색상의 실제 상품 사진 (public/images/products/ 아래 파일만).
+   * 게시 근거(직접 촬영·게시 허락·자유 라이선스)를 확인한 사진만 넣는다. 선물 종류의 예시 사진(Gift.image)을 쓰지 않는다.
+   */
   image?: string;
-  /** 사진 출처·사용 조건 (확인된 경우에만) */
+  /** 사진 출처와 사용 근거 (예: "Wikimedia Commons · 작성자 · CC BY-SA 4.0"). image가 있으면 필수 */
   imageCredit?: string;
+  /** 사진 원본·사용 근거 페이지 주소 (https). image가 있으면 필수 */
+  imageSourceUrl?: string;
   imageType: ImageType;
   linkType: LinkType;
 };
@@ -188,6 +196,18 @@ export type KakaoProductSeed = ProductSeed & {
   giftId: string;
   kakaoGiftUrl: string;
   checkedAt: string;
+};
+
+/** 브랜드 공식 온라인몰에서 직접 확인한 상품 (official-products.ts에 입력) */
+export type OfficialProductSeed = ProductSeed & {
+  /** 연결할 선물 종류의 id */
+  giftId: string;
+  /** 모델명과 판매가를 직접 읽은 공식몰 상품 페이지 */
+  officialUrl: string;
+  /** 공식몰에서 확인한 날짜 (YYYY-MM-DD) */
+  checkedAt: string;
+  /** 출처 설명 (예: "로지텍 공식 온라인 스토어") */
+  source: string;
 };
 
 export const RELATION_EMOJI: Record<Relation, string> = {
@@ -1427,7 +1447,7 @@ if (process.env.NODE_ENV !== "production") {
       console.warn(`[gifts] "${gift.id}"의 속성(GIFT_TRAITS)이 없어요. 향·사이즈를 unknown으로 둡니다.`);
     }
   }
-  for (const item of KAKAO_PRODUCTS) {
+  for (const item of [...KAKAO_PRODUCTS, ...OFFICIAL_PRODUCTS]) {
     if (!BASE_GIFTS.some((gift) => gift.id === item.giftId)) {
       console.warn(`[kakao-products] 알 수 없는 giftId "${item.giftId}" (${item.brand} ${item.model})`);
     }
@@ -1452,6 +1472,7 @@ export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => {
       [
         // 직접 확인한 카카오 상품을 먼저 두고, 기존 대표 제품을 뒤에 붙인다
         ...KAKAO_PRODUCTS.filter((item) => item.giftId === gift.id),
+        ...OFFICIAL_PRODUCTS.filter((item) => item.giftId === gift.id),
         ...(PRODUCTS[gift.id] ?? []),
       ].map((seed) => toProduct(seed, gift.id)),
     ),
@@ -1659,8 +1680,30 @@ export function getKakaoGiftUrl(product: Pick<Product, "kakaoGiftUrl">): string 
   }
 }
 
-function linkTypeOf(product: Pick<Product, "kakaoGiftUrl" | "priceCompareUrl">): LinkType {
-  if (getKakaoGiftUrl(product)) return "seller";
+/** 직접 입력한 공식몰 링크가 https 주소일 때만 돌려준다 */
+export function getOfficialUrl(product: Pick<Product, "officialUrl">): string | null {
+  if (!product.officialUrl) return null;
+  try {
+    const url = new URL(product.officialUrl);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+/** 사진 원본·근거 링크가 https 주소일 때만 돌려준다 */
+export function getImageSourceUrl(product: Pick<Product, "imageSourceUrl">): string | null {
+  if (!product.imageSourceUrl) return null;
+  try {
+    const url = new URL(product.imageSourceUrl);
+    return url.protocol === "https:" ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function linkTypeOf(product: Pick<Product, "kakaoGiftUrl" | "officialUrl" | "priceCompareUrl">): LinkType {
+  if (getKakaoGiftUrl(product) || getOfficialUrl(product)) return "seller";
   if (product.priceCompareUrl) return "price-compare";
   return "search";
 }
@@ -1703,6 +1746,8 @@ export function getProductLinks(product: Product): PurchaseLink[] {
   const links: PurchaseLink[] = [];
   const seller = getKakaoGiftUrl(product);
   if (seller) links.push({ type: "seller", url: seller, label: "판매처 보기" });
+  const official = getOfficialUrl(product);
+  if (official) links.push({ type: "seller", url: official, label: "공식몰에서 보기" });
   if (product.priceCompareUrl) links.push({ type: "price-compare", url: product.priceCompareUrl, label: "가격 비교하기" });
   links.push({ type: "search", url: getSearchUrl(product), label: "이 상품 검색하기" });
   return links;
