@@ -41,6 +41,7 @@ import {
   type Recommendation,
   type SavedItem,
 } from "./data/gifts";
+import { AdUnit } from "./components/ad-unit";
 import { MAX_COMPARE, toggleCompareId } from "./lib/wishlist";
 import { useWishlist } from "./lib/use-wishlist";
 
@@ -1851,6 +1852,9 @@ export default function Home() {
             </div>
           </div>
         </section>
+
+        {/* 본문 아래 광고 (AdSense 스크립트는 layout.tsx에서 한 번만 불러옴) */}
+        <AdUnit slot="5570423156" className={`${CONTAINER} pb-16 md:pb-20`} />
       </main>
 
       {/* Footer */}
