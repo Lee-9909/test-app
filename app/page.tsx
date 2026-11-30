@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   AGE_OPTIONS,
   ANY_AGE,
@@ -49,6 +50,7 @@ import {
 import { AdUnit } from "./components/ad-unit";
 import { MAX_COMPARE, toggleCompareId } from "./lib/wishlist";
 import { useWishlist } from "./lib/use-wishlist";
+import { useModalDialog } from "./lib/use-modal-dialog";
 
 const NAV_ITEMS = [
   { label: "선물 추천", href: "#recommend" },
@@ -335,7 +337,10 @@ function ProductPriceText({ product }: { product: Product }) {
     return (
       <span className="text-[13px] font-semibold text-ink">
         {exactWon(product.price)}
-        <span className="ml-1 text-[11px] font-normal text-sub/80">({product.checkedAt} 확인 가격)</span>
+        <span className="ml-1 text-[11px] font-normal text-sub/80">
+          (GiftFinder 확인 {product.checkedAt}
+          {product.sourcePriceUpdatedAt && ` · 출처 페이지 가격갱신 ${product.sourcePriceUpdatedAt}`})
+        </span>
       </span>
     );
   }
@@ -413,7 +418,10 @@ function FeaturedProductInfo({ product }: { product: Product }) {
           <>
             <span className="text-xs text-sub/80">확인 가격 </span>
             <span className="font-semibold">{exactWon(product.price)}</span>
-            <span className="ml-1 text-[11px] text-sub/80">({product.checkedAt})</span>
+            <span className="ml-1 text-[11px] text-sub/80">
+              (GiftFinder 확인 {product.checkedAt}
+              {product.sourcePriceUpdatedAt && ` · 출처 페이지 가격갱신 ${product.sourcePriceUpdatedAt}`})
+            </span>
           </>
         ) : (
           <span className="text-xs text-sub/80">가격 미확인</span>
@@ -495,15 +503,15 @@ function ProductList({
                   <PhotoCredit product={product} />
                 </span>
               </span>
-              <span className="flex w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:shrink-0">
+              <span className="flex w-full flex-wrap items-center justify-end gap-2 sm:w-auto sm:shrink-0">
                 {getProductLinks(product).map((link) => (
-                  <ExternalLink key={link.url} link={link} name={name} variant="text" className="h-8 px-2.5 text-[13px]" />
+                  <ExternalLink key={link.url} link={link} name={name} variant="text" className="h-10 px-3 text-[13px]" />
                 ))}
                 <SaveButton
                   saved={isSaved(product.id)}
                   name={name}
                   onToggle={() => onToggleSave(product.id)}
-                  className="h-8 w-8 border border-line"
+                  className="h-11 w-11 border border-line"
                 />
               </span>
             </li>
@@ -716,7 +724,7 @@ function IdeaCard({
           saved={isSaved(gift.id)}
           name={gift.name}
           onToggle={() => onToggleSave(gift.id)}
-          className="absolute right-3 top-3 h-9 w-9 shadow-card"
+          className="absolute right-3 top-3 h-9 w-9 shadow-card before:absolute before:-inset-1 before:content-['']"
         />
       </div>
 
@@ -760,7 +768,7 @@ function IdeaCard({
         <FitReasons item={item} compact={!featured} />
 
         {/* 좁은 카드에서는 구매 연결 버튼을 한 줄 전체로, 넓은 카드에서는 나란히 */}
-        <div className={`mt-auto flex gap-2 pt-4 ${featured ? "flex-col sm:flex-row" : "flex-col"}`}>
+        <div className={`mt-auto flex pt-4 ${featured ? "flex-col gap-2 sm:flex-row" : "flex-col gap-3"}`}>
           <ExternalLink
             link={primaryLink}
             name={primaryName}
@@ -775,7 +783,7 @@ function IdeaCard({
             className={`min-w-0 shrink-0 rounded-full text-sm font-semibold transition-colors ${
               featured
                 ? "h-10 border border-line px-3 text-ink hover:border-coral/40 hover:bg-blush sm:flex-1"
-                : "h-8 text-sub hover:bg-blush hover:text-ink"
+                : "h-10 text-sub hover:bg-blush hover:text-ink"
             }`}
           >
             {open ? "접기 ▴" : "자세히 보기 ▾"}
@@ -1039,16 +1047,8 @@ function savedLinks(
   return { links: [primary.link], name: primary.name };
 }
 
-function useEscape(active: boolean, onClose: () => void) {
-  useEffect(() => {
-    if (!active) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [active, onClose]);
-}
+/** 창을 닫은 뒤 포커스를 돌려줄 곳이 사라졌을 때의 대체 위치: 헤더의 찜 목록 버튼 */
+const focusWishlistButton = () => document.getElementById("wishlist-button");
 
 function WishlistPanel({
   items,
@@ -1057,6 +1057,7 @@ function WishlistPanel({
   onRemove,
   onCompare,
   onClose,
+  removedNotice,
 }: {
   items: SavedItem[];
   compareIds: string[];
@@ -1064,35 +1065,48 @@ function WishlistPanel({
   onRemove: (id: string) => void;
   onCompare: () => void;
   onClose: () => void;
+  /** 지금 데이터에 없어 찜에서 정리한 항목 수 (알릴 것이 없으면 null) */
+  removedNotice: number | null;
 }) {
-  useEscape(true, onClose);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog(dialogRef, { onClose, fallbackFocus: focusWishlistButton });
   const full = compareIds.length >= MAX_COMPARE;
-  return (
-    <div className="fixed inset-0 z-[60] flex justify-end bg-ink/30" onClick={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex justify-end bg-ink/30" onClick={onClose} data-testid="wishlist-backdrop">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="wishlist-title"
+        aria-describedby="wishlist-desc"
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        className="flex h-full w-full max-w-[420px] flex-col bg-background shadow-panel"
+        className="flex h-full w-full max-w-[420px] flex-col bg-background shadow-panel outline-none"
       >
         <div className="flex items-center justify-between border-b border-line bg-white px-5 py-4">
           <div>
             <h2 id="wishlist-title" className="text-lg font-bold text-ink">
               찜 목록 <span className="text-coral">{items.length}</span>
             </h2>
-            <p className="text-xs text-sub/80">이 브라우저에만 저장돼요. 최대 {MAX_COMPARE}개를 골라 비교할 수 있어요.</p>
+            <p id="wishlist-desc" className="text-xs text-sub/80">
+              이 브라우저에만 저장돼요. 최대 {MAX_COMPARE}개를 골라 비교할 수 있어요.
+            </p>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label="찜 목록 닫기"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-sub hover:bg-line/60"
+            className="-mr-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-sub hover:bg-line/60"
           >
             <Icon name="close" className="h-5 w-5" />
           </button>
         </div>
-        <div className="flex-1 overflow-y-auto px-5 py-4">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-4" data-testid="wishlist-scroll">
+          {removedNotice !== null && (
+            <p role="status" data-testid="wishlist-removed-notice" className="mb-3 rounded-xl bg-cream px-3 py-2 text-[13px] leading-5 text-sub">
+              찜해 둔 항목 중 {removedNotice}개는 상품 정보가 정리되어 더 이상 볼 수 없어 목록에서 뺐어요. 나머지 찜은 그대로예요.
+            </p>
+          )}
           {items.length === 0 ? (
             <p className="py-10 text-center text-sm text-sub">
               아직 찜한 선물이 없어요.
@@ -1111,9 +1125,9 @@ function WishlistPanel({
                       <p className="text-[11px] text-sub/80">{item.kind === "idea" ? "선물 아이디어" : `${item.gift.name} · 브랜드 상품`}</p>
                       <p className="truncate text-sm font-semibold text-ink">{name}</p>
                       <SavedPrice item={item} />
-                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                      <div className="mt-1 flex flex-wrap items-center gap-2">
                         <label
-                          className={`inline-flex items-center gap-1.5 text-xs ${
+                          className={`-ml-2 inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-2 text-[13px] ${
                             !checked && full ? "text-sub/50" : "text-ink"
                           }`}
                         >
@@ -1130,7 +1144,7 @@ function WishlistPanel({
                           type="button"
                           onClick={() => onRemove(item.id)}
                           aria-label={`${name} 찜 삭제`}
-                          className="ml-auto text-xs text-sub underline-offset-2 hover:text-ink hover:underline"
+                          className="-mr-2 ml-auto inline-flex min-h-11 items-center rounded-lg px-3 text-[13px] text-sub underline-offset-2 hover:text-ink hover:underline"
                         >
                           삭제
                         </button>
@@ -1153,7 +1167,8 @@ function WishlistPanel({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -1167,16 +1182,19 @@ function CompareDialog({
   conditions: Conditions | null;
   onClose: () => void;
 }) {
-  useEscape(true, onClose);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useModalDialog(dialogRef, { onClose, fallbackFocus: focusWishlistButton });
   const cols = items.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2";
-  return (
-    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 sm:items-center sm:p-6" onClick={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 z-[70] flex items-end justify-center bg-ink/40 sm:items-center sm:p-6" onClick={onClose} data-testid="compare-backdrop">
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="compare-title"
+        tabIndex={-1}
         onClick={(event) => event.stopPropagation()}
-        className="flex max-h-[100dvh] w-full max-w-[1040px] flex-col bg-background sm:max-h-[90vh] sm:rounded-[22px]"
+        className="flex max-h-[100dvh] w-full max-w-[1040px] flex-col bg-background outline-none sm:max-h-[90vh] sm:rounded-[22px]"
       >
         <div className="flex items-center justify-between border-b border-line bg-white px-5 py-4 sm:rounded-t-[22px]">
           <h2 id="compare-title" className="text-lg font-bold text-ink">
@@ -1186,12 +1204,12 @@ function CompareDialog({
             type="button"
             onClick={onClose}
             aria-label="비교 닫기"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-sub hover:bg-line/60"
+            className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full text-sub hover:bg-line/60"
           >
             <Icon name="close" className="h-5 w-5" />
           </button>
         </div>
-        <div className="overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6">
+        <div className="overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:p-6" data-testid="compare-scroll">
           <div className={`grid gap-4 ${cols}`}>
             {items.map((item) => {
               const name = savedName(item);
@@ -1299,7 +1317,8 @@ function CompareDialog({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -1544,12 +1563,14 @@ export default function Home() {
               </li>
             ))}
           </ul>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
             <button
+              id="wishlist-button"
               type="button"
               onClick={() => setWishlistOpen(true)}
               aria-label={`찜 목록 열기 (${savedItems.length}개)`}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
+              aria-haspopup="dialog"
+              className="inline-flex h-11 items-center gap-1.5 rounded-full border border-line bg-white px-3 text-sm font-semibold text-ink transition-colors hover:border-coral/40 hover:bg-blush"
             >
               <Icon name="heart" filled={savedItems.length > 0} className="h-4 w-4 text-coral" />
               찜 <span data-testid="wishlist-count">{savedItems.length}</span>
@@ -1559,7 +1580,7 @@ export default function Home() {
               onClick={() => setMenuOpen((v) => !v)}
               aria-label={menuOpen ? "메뉴 닫기" : "메뉴 열기"}
               aria-expanded={menuOpen}
-              className="flex h-9 w-9 items-center justify-center rounded-full text-sub hover:bg-line/60 md:hidden"
+              className="flex h-11 w-11 items-center justify-center rounded-full text-sub hover:bg-line/60 md:hidden"
             >
               {menuOpen ? "✕" : "☰"}
             </button>
@@ -2126,7 +2147,7 @@ export default function Home() {
                     saved={wishlist.has(gift.id)}
                     name={gift.name}
                     onToggle={() => wishlist.toggle(gift.id)}
-                    className="absolute right-2.5 top-2.5 h-8 w-8 shadow-card"
+                    className="absolute right-2.5 top-2.5 h-8 w-8 shadow-card before:absolute before:-inset-1.5 before:content-['']"
                   />
                 </div>
                 <div className="p-4">
@@ -2274,9 +2295,14 @@ export default function Home() {
           onRemove={wishlist.remove}
           onCompare={() => {
             setWishlistOpen(false);
+            if (wishlist.removedNotice !== null) wishlist.dismissRemovedNotice();
             setCompareOpen(true);
           }}
-          onClose={() => setWishlistOpen(false)}
+          onClose={() => {
+            setWishlistOpen(false);
+            if (wishlist.removedNotice !== null) wishlist.dismissRemovedNotice();
+          }}
+          removedNotice={wishlist.removedNotice}
         />
       )}
       {compareOpen && compareItems.length >= 2 && (

@@ -194,8 +194,13 @@ export type Product = {
   recommendReason?: string;
   /** 참고 출처 (예: "카카오 선물하기 상품 페이지") */
   source?: string;
-  /** 직접 확인한 날짜 (YYYY-MM-DD). 있으면 확인된 상품, 없으면 예시 상품 */
+  /** GiftFinder가 출처 페이지에서 가격을 직접 확인한 날짜 (YYYY-MM-DD). 있으면 확인된 상품, 없으면 예시 상품 */
   checkedAt?: string;
+  /**
+   * 출처 페이지에 표시된 가격 갱신일 (YYYY-MM-DD, 예: 다나와 ‘가격갱신일’). checkedAt과 다른 값이다:
+   * checkedAt은 우리가 본 날, 이 값은 출처 사이트가 가격을 갱신했다고 표시한 날. 출처에 표시가 없으면 비워 둔다.
+   */
+  sourcePriceUpdatedAt?: string;
   /** 직접 확인한 카카오 선물하기 상품 링크 (https://gift.kakao.com/...) */
   kakaoGiftUrl?: string;
   /** 직접 확인한 브랜드 공식 온라인몰 상품 링크 (https). 카카오 링크와 구분해서 둔다 */
@@ -1361,7 +1366,10 @@ const IMAGE_FILES: Record<string, string> = {
 // - 디퓨저: 양키캔들 자 캔들 미디엄 → 다나와 분류 '방향제 > 캔들/티라이트'의 병향초 (디퓨저 아님)
 // - 기계식 키보드: 로지텍 MX Keys S → 다나와 사양 '펜타그래프' (기계식 아님)
 // - 핸드드립 커피 세트: 보덤 샤모르 프렌치프레스 → 프렌치프레스는 드리퍼 방식이 아님
-// - 여행용 파우치: 이케아 스타크비크 여행용 파우치 → 이케아 한국 공식몰 검색 결과 0개 (실재 확인 불가)
+// - 여행용 파우치: 이케아 스타크비크 여행용 파우치 → 2026-11-30 이케아 한국 공식몰 검색에서 결과 0개로, 현재 공식 출처에서 확인하지 못함
+//   (판매 종료·다른 이름 등일 수 있어 실재하지 않는다고 단정하지 않음)
+// 참고: 기계식 키보드의 로지텍 POP Keys는 로지텍 한국 공식 페이지 제목 "로지텍 POP Keys 무선 기계식 이모티콘 키보드"로
+//   기계식임을 확인해 유지 (https://www.logitech.com/ko-kr/shop/p/pop-keys-wireless-mechanical, 2026-11-30)
 const PRODUCTS: Record<string, ProductSeed[]> = {
   earbuds: [
     { brand: "Apple", model: "에어팟 4", price: 199000 },

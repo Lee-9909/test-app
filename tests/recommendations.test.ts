@@ -13,6 +13,7 @@ import {
   EMPTY_CONDITIONS,
   GIFTS,
   findSavedItem,
+  isKnownItemId,
   getIdeaLink,
   getProductLinks,
   getRecommendations,
@@ -36,7 +37,7 @@ import {
   type Conditions,
   type Product,
 } from "../app/data/gifts";
-import { parseWishlist, toggleCompareId, toggleWishlistId } from "../app/lib/wishlist";
+import { parseRemovedNotice, parseWishlist, pruneWishlist, toggleCompareId, toggleWishlistId } from "../app/lib/wishlist";
 
 const budget = (id: string) => {
   const found = BUDGETS.find((b) => b.id === id);
@@ -1092,7 +1093,7 @@ test("예시 상품은 선물 종류와 같은 종류여야 한다 (2026-11-30 �
   // 이름으로 종류를 확인할 수 있는 선물 종류는 상품명에 그 종류가 드러나야 한다
   for (const p of productsOf("diffuser")) assert.match(p.model, /디퓨저/, `디퓨저에 ${p.brand} ${p.model}`);
   for (const p of productsOf("coffee")) assert.match(p.model, /드립|드리퍼/, `핸드드립 세트에 ${p.brand} ${p.model}`);
-  // 종류가 다르다고 확인한 예시 (다나와 분류·사양, 공식몰 검색 근거는 gifts.ts 주석)
+  // 종류가 다르다고 확인한 예시 3개와, 현재 공식 출처에서 확인하지 못한 예시 1개 (스타크비크). 근거는 gifts.ts 주석
   const rejected = [/자 ?캔들/, /MX Keys/i, /프렌치 ?프레스/, /스타크비크/];
   for (const gift of GIFTS) {
     for (const p of gift.products) {
@@ -1149,6 +1150,41 @@ test("찜·비교의 현재 조건 비교: 맞지 않는 점이 없으면 기본
       }
       // 소개 문장은 추천 이유에 섞이지 않는다
       assert.ok(!check.recommendation.fitReasons.includes(gift.reason), label);
+    }
+  }
+});
+
+test("찜 정리: 지금 데이터에 없는 ID만 빼고 순서를 지키며, 정리한 개수를 알린다", () => {
+  const known = (id: string) => id !== "tumbler--이케아-스타크비크" && id !== "gone";
+  const raw = JSON.stringify(["book", "gone", "book", "tumbler--이케아-스타크비크", "knit"]);
+  assert.deepEqual(pruneWishlist(raw, known), { ids: ["book", "knit"], removed: ["gone", "tumbler--이케아-스타크비크"] });
+  // 정상 찜만 있으면 정리할 것이 없다 (안내도 없음)
+  assert.deepEqual(pruneWishlist(JSON.stringify(["book"]), known).removed, []);
+  // 깨진 저장값은 무엇이 있었는지 알 수 없으므로 정리 개수로 세지 않는다
+  assert.deepEqual(pruneWishlist("{broken", known), { ids: [], removed: [] });
+  assert.deepEqual(pruneWishlist(null, known), { ids: [], removed: [] });
+  // 실제 데이터: 2026-11-30에 뺀 예시 상품 ID는 이제 알 수 없는 ID
+  const removedIds = ["diffuser--양키캔들-자-캔들-미디엄", "keyboard--로지텍-mx-keys-s", "coffee--보덤-샤모르-프렌치프레스-1l", "travel-pouch--이케아-스타크비크-여행용-파우치"];
+  for (const id of removedIds) assert.equal(isKnownItemId(id), false, id);
+  assert.equal(isKnownItemId("keyboard--로지텍-pop-keys"), true, "POP Keys는 유지");
+  // 안내 저장값
+  assert.equal(parseRemovedNotice(JSON.stringify({ count: 2 })), 2);
+  for (const bad of [null, "", "x", JSON.stringify({ count: 0 }), JSON.stringify({ count: "2" }), JSON.stringify({ count: 1.5 })]) {
+    assert.equal(parseRemovedNotice(bad), null, String(bad));
+  }
+});
+
+test("가격 확인일(checkedAt)과 출처 페이지 가격갱신일(sourcePriceUpdatedAt)을 구분해 기록", () => {
+  const date = /^\d{4}-\d{2}-\d{2}$/;
+  for (const gift of GIFTS) {
+    for (const p of gift.products) {
+      if (!p.priceCompareUrl || !p.checkedAt) continue;
+      assert.match(p.checkedAt, date, p.id);
+      assert.ok(p.sourcePriceUpdatedAt, `${p.id} 출처 갱신일`);
+      assert.match(p.sourcePriceUpdatedAt!, date, p.id);
+      // 출처 설명의 날짜와 같고, 우리가 확인한 날보다 늦을 수 없다
+      assert.ok(p.source?.includes(`가격갱신일 ${p.sourcePriceUpdatedAt}`), p.id);
+      assert.ok(p.sourcePriceUpdatedAt! <= p.checkedAt, `${p.id}: 갱신일이 확인일보다 늦음`);
     }
   }
 });
