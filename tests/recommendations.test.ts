@@ -2,8 +2,12 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { SEARCH_SITES } from "../app/data/search-sites";
 import {
   BUDGETS,
+  confirmedScentFreeProducts,
+  getIdeaLinks,
+  getSelectionTips,
   CATEGORY_OPTIONS,
   EMPTY_CONDITIONS,
   GIFTS,
@@ -16,6 +20,8 @@ import {
   describeShortage,
   INTERESTS,
   CATEGORIES,
+  RELATIONS,
+  OCCASIONS,
   MIN_RESULTS,
   type Interest,
   type Recommendation,
@@ -122,6 +128,7 @@ const fakeProduct = (price: number, checked: boolean): Product => ({
   model: "모델",
   price,
   searchKeyword: "테스트 모델",
+  searchSite: "danawa",
   priceRange: checked ? { min: price, max: price } : { min: price - 30000, max: price + 30000 },
   checkedAt: checked ? "2026-11-16" : undefined,
   imageType: "none",
@@ -172,17 +179,32 @@ test("최대 예산: 20만원 초과에서만 적용, 잘못된 입력은 오류
   assert.deepEqual(step.patch, { maxBudget: null });
 });
 
-test("향 제품 제외 / 사이즈 선택 없는 선물 필터", () => {
+test("향 제품 제외: 향 있음·불확실은 기본 추천과 대안에서 빼고, 불확실은 별도 영역(기본 추천 수 제외)으로", () => {
   for (const b of BUDGETS) {
     const r = getRecommendations({ ...base, budgetId: b.id, excludeScent: true, excludeSize: true }, 50);
     const items = [...allItems(r), ...r.alternatives.flatMap((w) => w.items)];
-    assert.ok(items.every((item) => item.gift.scent !== "yes" && item.gift.size !== "required"));
+    assert.ok(items.every((item) => item.gift.scent === "no" && item.gift.size !== "required"));
+    // 별도 영역: 향만 불확실하고 사이즈 제외 조건은 지킨다. 기본 추천과 겹치지 않는다
+    assert.ok(r.scentCheck.every((item) => item.gift.scent === "unknown" && item.gift.size !== "required"));
+    const primaryIds = new Set(ids(allItems(r)));
+    assert.ok(r.scentCheck.every((item) => !primaryIds.has(item.gift.id)));
   }
-  // 불확실(unknown) 항목은 빼지 않고 확인 필요로 알린다
   const r = getRecommendations({ ...base, budgetId: "10-20", category: "뷰티", excludeScent: true }, 50);
-  const unknown = allItems(r).filter((item) => item.gift.scent === "unknown");
+  assert.ok(r.scentCheckTotal > 0);
+  assert.ok(r.scentCheck.every((item) => item.cautions.some((c) => c.includes("향"))));
+  // 기본 추천 수에는 넣지 않는다
+  assert.equal(r.primaryTotal, r.primary.length);
+  assert.ok(r.primary.every((item) => item.gift.scent === "no"));
+  // 향 제품 제외를 끄면 별도 영역은 없다
+  assert.equal(getRecommendations({ ...base, budgetId: "10-20", category: "뷰티" }, 50).scentCheckTotal, 0);
+});
+
+test("사이즈 선택 없는 선물: 사이즈가 필요한 선물만 빼고, 불확실은 남겨 확인 필요로 알린다", () => {
+  const r = getRecommendations({ ...base, budgetId: "over-20", excludeSize: true }, 100);
+  assert.ok(allItems(r).every((item) => item.gift.size !== "required"));
+  const unknown = allItems(r).filter((item) => item.gift.size === "unknown");
   assert.ok(unknown.length > 0);
-  assert.ok(unknown.every((item) => item.cautions.some((c) => c.includes("향"))));
+  assert.ok(unknown.every((item) => item.cautions.some((c) => c.includes("사이즈"))));
 });
 
 test("취향을 잘 모르겠어요: 사이즈·향이 필요한 선물 순위를 낮추되 선택한 카테고리는 유지", () => {
@@ -245,27 +267,117 @@ test("데이터 정합성: 속성·확인할 점·이미지 파일", () => {
   }
 });
 
-test("구매 링크: 검색 링크 문구와 인코딩", () => {
-  const knit = GIFTS.find((g) => g.id === "knit")!;
-  const link = getIdeaLink(knit);
-  assert.equal(link.label, "이 종류 상품 찾기");
-  assert.equal(new URL(link.url).searchParams.get("query"), knit.searchKeyword);
-  const jewelry = GIFTS.find((g) => g.id === "jewelry")!;
-  assert.equal(new URL(getIdeaLink(jewelry).url).searchParams.get("query"), "실버 주얼리 (목걸이·반지)");
+/** 검색 링크 주소에서 검색어를 읽는다 (사이트마다 파라미터 이름이 다름) */
+const queryOf = (url: string) => {
+  const u = new URL(url);
+  return u.searchParams.get("query") ?? u.searchParams.get("keyword");
+};
+const SITE_HOSTS: Record<string, string> = {
+  danawa: "search.danawa.com",
+  kyobo: "search.kyobobook.co.kr",
+  musinsa: "www.musinsa.com",
+  ohouse: "ohou.se",
+  idus: "www.idus.com",
+  "kakao-gift": "gift.kakao.com",
+};
+
+test("구매 링크: 카테고리별 확인된 검색처, 검색어 분리, 브랜드 상품은 브랜드+모델+옵션", () => {
   for (const gift of GIFTS) {
+    // 서로 다른 상품을 묶은 이름은 검색어를 나눠 관리한다 (기호를 넣지 않음)
+    assert.ok(gift.searchTerms.length > 0, gift.id);
+    for (const term of gift.searchTerms) assert.doesNotMatch(term, /[·()\/,]/, `${gift.id} 검색어 "${term}"`);
+    assert.ok(SEARCH_SITES[gift.searchSite], gift.id);
+    const links = getIdeaLinks(gift);
+    assert.deepEqual(links.map((l) => queryOf(l.url)), gift.searchTerms, gift.id);
+    for (const link of links) {
+      assert.equal(new URL(link.url).hostname, SITE_HOSTS[gift.searchSite], gift.id);
+      assert.equal(link.type, "search");
+      assert.equal(link.budgetApplied, false);
+      assert.equal(link.affiliate, false);
+    }
     for (const product of gift.products) {
-      const links = getProductLinks(product);
-      const search = links.find((l) => l.type === "search")!;
+      const plinks = getProductLinks(product);
+      const search = plinks.find((l) => l.type === "search")!;
       assert.equal(search.label, "이 상품 검색하기");
-      assert.equal(new URL(search.url).searchParams.get("query"), `${product.brand} ${product.model}`);
-      if (product.linkType === "search") assert.equal(links.length, 1);
+      const expected = [product.brand, product.model, product.color].filter(Boolean).join(" ");
+      assert.equal(queryOf(search.url), expected);
+      assert.equal(new URL(search.url).hostname, SITE_HOSTS[gift.searchSite]);
+      assert.ok(plinks.every((l) => !l.affiliate));
     }
   }
+  // 카테고리에 맞는 검색처
+  const site = (id: string) => GIFTS.find((g) => g.id === id)!.searchSite;
+  assert.equal(site("earbuds"), "danawa");
+  assert.equal(site("book"), "kyobo");
+  assert.equal(site("knit"), "musinsa");
+  assert.equal(site("diffuser"), "ohouse");
+  assert.equal(site("cosmetics"), "kakao-gift");
+  assert.equal(site("custom-ring"), "idus");
+  // 복합 이름은 상품별 검색어로
+  assert.deepEqual(GIFTS.find((g) => g.id === "lip-sun")!.searchTerms, ["선크림", "립밤"]);
   // "에어 포스 1 '07" 같은 특수문자도 올바르게 인코딩
   const af1 = GIFTS.find((g) => g.id === "sneakers")!.products.find((p) => p.model.includes("'07"))!;
   const af1Url = getProductLinks(af1)[0].url;
   assert.ok(!/\s/.test(af1Url), "공백이 인코딩되어야 함");
-  assert.equal(new URL(af1Url).searchParams.get("query"), "나이키 에어 포스 1 '07");
+  assert.equal(queryOf(af1Url), "나이키 에어 포스 1 '07");
+  // 색상 옵션이 있는 확인 상품은 옵션까지 검색어에 넣는다
+  const m171 = GIFTS.find((g) => g.id === "wireless-mouse")!.products.find((p) => p.model.includes("M171"))!;
+  assert.equal(m171.searchKeyword, "로지텍 M171 무선 마우스 블루");
+  // 찜·비교용 대표 링크
+  assert.equal(getIdeaLink(GIFTS.find((g) => g.id === "knit")!).label, "이 종류 상품 찾기");
+});
+
+test("구매 링크: 가격 필터가 확인된 검색처(무신사)에만 예산을 넘기고, 나머지는 예산 미적용으로 표시", () => {
+  for (const b of BUDGETS) {
+    const r = getRecommendations({ ...base, budgetId: b.id }, 100);
+    for (const item of [...allItems(r), ...altItems(r)]) {
+      for (const link of item.searchLinks) {
+        const u = new URL(link.url);
+        if (item.gift.searchSite === "musinsa") {
+          assert.equal(link.budgetApplied, true, item.gift.id);
+          if (b.min > 0) assert.ok(Number(u.searchParams.get("minPrice")) > 0);
+          else assert.equal(u.searchParams.get("minPrice"), null);
+          if (Number.isFinite(b.max)) assert.ok(Number(u.searchParams.get("maxPrice")) > 0);
+          else assert.equal(u.searchParams.get("maxPrice"), null);
+        } else {
+          assert.equal(link.budgetApplied, false, item.gift.id);
+          assert.equal(u.searchParams.get("minPrice"), null, `${item.gift.id} 확인하지 않은 가격 파라미터`);
+          assert.equal(u.searchParams.get("maxPrice"), null);
+        }
+      }
+    }
+  }
+  // 선택한 예산 값이 그대로 들어간다
+  const r = getRecommendations({ ...base, budgetId: "5-10", category: "패션" }, 100);
+  const u = new URL(r.primary[0].searchLinks[0].url);
+  assert.equal(u.searchParams.get("minPrice"), "50000");
+  assert.equal(u.searchParams.get("maxPrice"), "100000");
+});
+
+test("구매 연결: 정확한 상품을 확인한 경우 그 상품 페이지를 먼저, 아니면 종류 검색", () => {
+  const r = getRecommendations({ ...base, budgetId: "under-3", category: "디지털" }, 100);
+  const mouse = r.primary.find((i) => i.gift.id === "wireless-mouse")!;
+  assert.equal(mouse.primaryLink.type, "price-compare");
+  assert.match(mouse.primaryLinkName, /로지텍 M1(71|85)/);
+  assert.match(mouse.primaryLink.url, /^https:\/\/prod\.danawa\.com\/info\/\?pcode=/);
+  // 확인된 상품이 예산 밖이면 종류 검색으로
+  const r2 = getRecommendations({ ...base, budgetId: "3-5", category: "디지털" }, 100);
+  const mouse2 = r2.primary.find((i) => i.gift.id === "wireless-mouse")!;
+  assert.equal(mouse2.primaryLink.type, "search");
+  // 확인된 상품이 없는 종류는 검색
+  const knit = getRecommendations({ ...base, budgetId: "over-20", category: "패션" }, 100).primary.find((i) => i.gift.id === "knit")!;
+  assert.equal(knit.primaryLink.type, "search");
+  assert.equal(knit.primaryLinkName, "캐시미어 니트");
+});
+
+test("상품 단위 무향 확인은 근거가 있을 때만 쓰고, 선물 종류의 향 여부는 바꾸지 않는다", () => {
+  const p = (scent: Product["scent"], scentSource?: string): Product => ({ ...fakeProduct(20000, true), scent, scentSource });
+  assert.equal(confirmedScentFreeProducts([p("no", "제조사 상품 페이지 ‘무향’ 표기")]).length, 1);
+  assert.equal(confirmedScentFreeProducts([p("no")]).length, 0, "근거 없는 무향 표시는 쓰지 않음");
+  assert.equal(confirmedScentFreeProducts([p("yes", "x"), p("unknown", "x"), p(undefined)]).length, 0);
+  // 핸드크림 세트는 종류 전체를 유향·무향으로 단정하지 않는다
+  assert.equal(GIFTS.find((g) => g.id === "cosmetics")!.scent, "unknown");
+  assert.equal(GIFTS.find((g) => g.id === "diffuser")!.scent, "yes");
 });
 
 test("찜 저장값 파싱과 비교 최대 3개", () => {
@@ -498,6 +610,49 @@ test("최대 예산 + 관심사: 최대 예산 범위 안에서만, 최대 예�
   // 최대 예산을 넣어도 관심사 후보가 늘지 않는 조합이면 해제 제안도 없다
   const none = getRecommendations({ ...cond, category: "취미", interests: ["게임"] }, 7);
   assert.equal(none.budgetStep, null);
+});
+
+test("선물 소개는 중립 문장: 관계·목적·인기·효과 단정을 넣지 않는다. 맞춤 문구는 태그가 있는 관계·목적에만", () => {
+  for (const gift of GIFTS) {
+    assert.doesNotMatch(
+      gift.reason,
+      /집들이|졸업|기념일|생일|크리스마스|감사 선물|부모님|연인|직장동료|선생님|인기|실패 없는|정석|피로를 풀|건강을 챙|만족도가/,
+      `${gift.id} 소개: ${gift.reason}`,
+    );
+    assert.doesNotMatch(gift.detail, /인기가 많|특히 인기/, gift.id);
+    for (const note of gift.contextNotes) {
+      assert.ok(note.relation || note.occasion, gift.id);
+      if (note.relation) assert.ok(gift.relations.includes(note.relation), `${gift.id} 맞춤 문구 관계 ${note.relation}`);
+      if (note.occasion) assert.ok(gift.occasions.includes(note.occasion), `${gift.id} 맞춤 문구 목적 ${note.occasion}`);
+    }
+  }
+});
+
+test("이번 조건에서 추천한 이유는 실제로 일치한 조건만: 관계·목적·맞춤 문구가 맞지 않으면 쓰지 않는다", () => {
+  for (const relation of RELATIONS) {
+    for (const occasion of OCCASIONS) {
+      for (const b of BUDGETS) {
+        const cond: Conditions = { ...EMPTY_CONDITIONS, relation, occasion, budgetId: b.id };
+        const r = getRecommendations(cond, 100);
+        for (const item of [...allItems(r), ...altItems(r)]) {
+          const { gift } = item;
+          const label = `${relation}/${occasion}/${b.label}/${gift.id}`;
+          const text = item.fitReasons.join(" ");
+          assert.equal(text.includes(`${relation}에게 추천`), gift.relations.includes(relation), label);
+          assert.equal(text.includes(`${occasion} 선물로 분류`), gift.occasions.includes(occasion), label);
+          // 맞춤 문구는 선택한 관계·목적의 것만
+          for (const note of gift.contextNotes) {
+            const applies = (note.relation ? note.relation === relation : true) && (note.occasion ? note.occasion === occasion : true);
+            const selectedMatch = (note.relation ? gift.relations.includes(relation) : true) && (note.occasion ? gift.occasions.includes(occasion) : true);
+            assert.equal(text.includes(note.text), applies && selectedMatch, `${label} 맞춤 문구`);
+          }
+          // 다른 목적의 문구가 섞이지 않는다 (예: 감사 선물에 집들이 문구)
+          for (const other of OCCASIONS) if (other !== occasion) assert.ok(!text.includes(`${other} 선물로`), label);
+          assert.ok(!item.fitReasons.includes(gift.reason), `${label} 소개 문장이 추천 이유에 섞임`);
+        }
+      }
+    }
+  }
 });
 
 test("추천 근거는 데이터 태그로 확인되는 것만, 기본 소개와 분리", () => {
@@ -762,7 +917,11 @@ test("윙스팬(공식몰 확인)은 취미 › 보드게임 › 5~10만원 추�
   assert.equal(wingspan.officialUrl, "https://www.koreaboardgames.com/product/detail?prdCd=PD2024002230YYCP");
   assert.equal(wingspan.image, undefined);
   assert.equal(productBudgetFit(wingspan, budget("5-10")), "fit");
-  assert.ok(getProductLinks(wingspan).some((l) => l.label === "공식몰에서 보기"));
+  assert.ok(getProductLinks(wingspan).some((l) => l.type === "seller" && l.label === "공식몰 상품 페이지"));
+  // 확인된 공식몰 상품이 예산 안이면 카드의 대표 구매 연결은 그 상품 페이지
+  assert.equal(card.primaryLink.type, "seller");
+  assert.equal(card.primaryLink.url, wingspan.officialUrl);
+  assert.equal(card.primaryLinkName, "코리아보드게임즈 윙스팬");
 });
 
 test("무선 마우스: 3만원 이하 디지털 추천에 나오고, 정확히 30,000원도 3만원 이하에 포함된다", () => {
@@ -829,4 +988,100 @@ test("카드 대표 제품: 예산에 전체가 맞고 사진이 있는 상품�
       }
     }
   }
+});
+
+test("멘토 사례: 부모님 / 감사 / 3만원 이하 / 향 제품 제외 — 취향 모름을 켜든 끄든 지켜야 할 규칙", () => {
+  const cond: Conditions = { ...EMPTY_CONDITIONS, relation: "부모님", occasion: "감사", budgetId: "under-3", excludeScent: true };
+  assert.equal(EMPTY_CONDITIONS.unsureTaste, false, "취향 모름 기본값은 꺼짐");
+  for (const unsureTaste of [false, true]) {
+    const r = getRecommendations({ ...cond, unsureTaste }, 7);
+    const label = `취향 모름 ${unsureTaste ? "켬" : "끔"}`;
+    const items = [...allItems(r), ...altItems(r)];
+    // 향 있음·불확실은 기본 추천·대안에 없다 (디퓨저·핸드크림 포함)
+    assert.ok(items.every((i) => i.gift.scent === "no"), label);
+    assert.ok(!ids(items).includes("diffuser") && !ids(items).includes("cosmetics"), label);
+    // 예산 밖 선물 없음
+    assert.ok(allItems(r).every((i) => i.budgetFit !== "none"), label);
+    // 향 불확실은 별도 영역에만
+    assert.ok(r.scentCheck.every((i) => i.gift.scent === "unknown"), label);
+    assert.ok(ids(r.scentCheck).includes("cosmetics"), `${label} 핸드크림은 향 확인 필요 영역`);
+    // 맞춤 이유에 집들이 문구가 나오지 않는다
+    for (const i of [...items, ...r.scentCheck]) assert.ok(!i.fitReasons.join(" ").includes("집들이"), `${label} ${i.gift.id}`);
+    // 취향 모름이 켜졌을 때만 순위를 낮춘 안내가 붙는다
+    for (const i of items) assert.equal(i.cautions.some((c) => c.includes("순위를 낮췄")), unsureTaste && needsTaste(i.gift), label);
+  }
+  // 취향 모름은 순서만 바꾸고 후보 집합은 그대로
+  const off = getRecommendations(cond, 100);
+  const on = getRecommendations({ ...cond, unsureTaste: true }, 100);
+  assert.deepEqual(new Set(ids(on.primary)), new Set(ids(off.primary)));
+  assert.equal(on.primaryTotal, off.primaryTotal);
+});
+
+test("부족 안내의 제외 수: 실제로 후보였던 선물만 센다 (제외를 풀면 늘어나는 수와 같음)", () => {
+  for (const category of CATEGORY_OPTIONS) {
+    for (const interest of [...INTERESTS, null]) {
+      for (const b of BUDGETS) {
+        const cond: Conditions = { ...friend, category, interests: interest ? [interest] : [], budgetId: b.id, excludeScent: true, excludeSize: true };
+        const r = getRecommendations(cond, 100);
+        const open = getRecommendations({ ...cond, excludeScent: false, excludeSize: false }, 100);
+        const label = `${category}/${interest}/${b.label}`;
+        assert.equal(
+          open.primaryTotal + open.otherAgesTotal - (r.primaryTotal + r.otherAgesTotal),
+          r.diagnostics.removedByScent + r.diagnostics.removedBySize,
+          label,
+        );
+        assert.equal(r.diagnostics.scentUnknown, r.scentCheckTotal, label);
+      }
+    }
+  }
+});
+
+test("선택할 때 참고하세요: 최대 2문장, 금액 통계·효과 단정 없음, 관계·결과에 맞는 안내", () => {
+  for (const relation of RELATIONS) {
+    for (const b of BUDGETS) {
+      for (const excludeScent of [false, true]) {
+        const cond: Conditions = { ...EMPTY_CONDITIONS, relation, occasion: "생일", budgetId: b.id, excludeScent };
+        const tips = getSelectionTips(cond, getRecommendations(cond, 7));
+        assert.ok(tips.length >= 1 && tips.length <= 2, `${relation}/${b.label}`);
+        for (const tip of tips) assert.doesNotMatch(tip, /[0-9]|보통|평균|%|효과|좋아져|관례|예의/, tip);
+        if (excludeScent) assert.ok(!tips.some((t) => t.includes("향 취향")), "향 제외 중에는 향 안내 생략");
+      }
+    }
+  }
+  const parent: Conditions = { ...EMPTY_CONDITIONS, relation: "부모님", occasion: "감사", budgetId: "under-3" };
+  assert.match(getSelectionTips(parent, getRecommendations(parent, 7))[0], /필요하다고 하셨던|쓰기 편한지|취향/);
+  const coworker: Conditions = { ...EMPTY_CONDITIONS, relation: "직장동료", occasion: "감사", budgetId: "3-5" };
+  assert.match(getSelectionTips(coworker, getRecommendations(coworker, 7))[0], /부담스럽지 않은|전달/);
+});
+
+test("45개 조합 (카테고리 상관없음 × 관심사 9 × 예산 5, 친구/생일): 기본 추천 규칙", () => {
+  let n = 0;
+  for (const interest of INTERESTS) {
+    for (const b of BUDGETS) {
+      const cond: Conditions = { ...friend, interests: [interest], budgetId: b.id };
+      const r = getRecommendations(cond, 1000);
+      const label = `${interest}/${b.label}`;
+      for (const item of r.primary) {
+        assert.ok(item.gift.interests.includes(interest), label);
+        assert.notEqual(item.budgetFit, "none", label);
+      }
+      assert.equal(r.primary.length, r.primaryTotal, label);
+      if (r.primaryTotal >= MIN_RESULTS) assert.equal(r.alternatives.length, 0, label);
+      assertNoDuplicates(r, label);
+      n++;
+    }
+  }
+  assert.equal(n, 45);
+});
+
+test("관심사 여러 개 선택: 하나 이상 일치하는 선물만, 관심사 미선택은 제한 없음 (제외 조건과 함께)", () => {
+  const cond: Conditions = { ...friend, interests: ["여행", "음악", "독서"], budgetId: "10-20", excludeScent: true };
+  const r = getRecommendations(cond, 100);
+  for (const item of allItems(r)) {
+    assert.ok(item.gift.interests.some((i) => cond.interests.includes(i)));
+    assert.equal(item.gift.scent, "no");
+  }
+  const none = getRecommendations({ ...cond, interests: [] }, 100);
+  assert.ok(none.primaryTotal >= r.primaryTotal);
+  assert.equal(none.diagnostics.removedByInterest, 0);
 });

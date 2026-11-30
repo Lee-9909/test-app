@@ -22,6 +22,7 @@ import {
   RELATIONS,
   RELATION_EMOJI,
   describeShortage,
+  getSelectionTips,
   findSavedItem,
   formatPrice,
   getIdeaLink,
@@ -243,6 +244,7 @@ function ExternalLink({
       className={`inline-flex items-center justify-center gap-1.5 rounded-full text-sm font-semibold transition-colors ${style} ${className}`}
     >
       {link.label}
+      {link.affiliate && <span className="rounded bg-white/80 px-1 text-[10px] font-semibold text-sub">제휴</span>}
       <Icon name="external" className="h-3.5 w-3.5" />
     </a>
   );
@@ -571,6 +573,78 @@ function Cautions({ item }: { item: Recommendation }) {
   );
 }
 
+/** 이번 조건에서 추천한 이유: 실제로 일치한 조건만 (선물 소개와 분리) */
+function FitReasons({ item, compact }: { item: Recommendation; compact: boolean }) {
+  const lines = compact ? item.fitReasons.slice(0, 2) : item.fitReasons;
+  return (
+    <div className="mt-2 rounded-xl bg-cream/70 px-3 py-2" data-testid="fit-reasons">
+      <p className="text-xs font-semibold text-ink">이번 조건에서 추천한 이유</p>
+      {lines.length > 0 ? (
+        <ul className="mt-0.5 space-y-0.5 text-[13px] leading-5 text-sub">
+          {lines.map((line) => (
+            <li key={line} className="flex gap-1.5">
+              <span aria-hidden className="text-coral">
+                ✓
+              </span>
+              {line}
+            </li>
+          ))}
+          {compact && item.fitReasons.length > lines.length && (
+            <li className="text-xs text-sub/80">외 {item.fitReasons.length - lines.length}개는 자세히 보기에서 확인</li>
+          )}
+        </ul>
+      ) : (
+        <p className="mt-0.5 text-[13px] leading-5 text-sub">선택한 조건과 일치하는 추천 근거가 데이터에 없어요.</p>
+      )}
+      {item.unmatchedConditions.length > 0 && (
+        <p className="mt-0.5 text-[11px] leading-4 text-sub/80">
+          {item.unmatchedConditions.join(", ")}: 이 선물의 추천 데이터와 일치하지 않아요
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** 구매 연결 버튼이 어디로 가는지: 확인된 상품 페이지인지, 검색 결과인지, 예산이 적용됐는지 */
+function LinkNote({ link }: { link: PurchaseLink }) {
+  const text =
+    link.type === "seller"
+      ? `${link.site} 상품 페이지 (확인한 상품)`
+      : link.type === "price-compare"
+        ? `${link.site} 같은 모델 가격 비교 페이지`
+        : link.budgetApplied
+          ? `${link.site} 검색 결과 · ‘${link.query}’ · 예산 범위 적용`
+          : `${link.site} 검색 결과 · ‘${link.query}’ · 예산 미적용, 가격은 다시 확인해 주세요`;
+  return (
+    <p className="mt-1.5 text-center text-[11px] leading-4 text-sub/80" data-testid="link-note" data-link-type={link.type}>
+      {text}
+      {link.affiliate && <span className="ml-1 rounded bg-line/70 px-1 font-semibold text-sub">제휴 링크</span>}
+    </p>
+  );
+}
+
+/** 선물 종류 검색 링크 (검색어별). 외부 검색에 예산이 적용됐는지 밝힌다 */
+function SearchLinks({ item }: { item: Recommendation }) {
+  const links = item.searchLinks;
+  if (links.length === 0) return null;
+  const applied = links.every((link) => link.budgetApplied);
+  return (
+    <div data-testid="search-links">
+      <p className="mb-1 text-[13px] font-semibold text-ink">이 종류 검색하기 ({links[0].site})</p>
+      <div className="flex flex-wrap gap-1.5">
+        {links.map((link) => (
+          <ExternalLink key={link.url} link={link} name={item.gift.name} variant="outline" className="h-8 px-3 text-[13px]" />
+        ))}
+      </div>
+      <p className="mt-1 text-xs text-sub/80">
+        {applied
+          ? "검색 결과에 선택한 예산 범위를 가격 필터로 넣었어요. 실제 가격과 판매 상태는 다시 확인해 주세요."
+          : "외부 검색 결과에는 예산이 적용되지 않아요. 검색 결과의 가격을 다시 확인해 주세요."}
+      </p>
+    </div>
+  );
+}
+
 type CardActions = {
   isSaved: (id: string) => boolean;
   onToggleSave: (id: string) => void;
@@ -600,9 +674,8 @@ function IdeaCard({
   const detailsId = useId();
   const verified = item.products.find(isVerifiedProduct);
   const featuredProduct = item.featuredProduct;
-  const sellerProduct = item.products.find((product) => product.linkType === "seller");
-  const primaryLink = sellerProduct ? getProductLinks(sellerProduct)[0] : getIdeaLink(gift);
-  const primaryName = sellerProduct ? `${sellerProduct.brand} ${sellerProduct.model}` : gift.name;
+  const primaryLink = item.primaryLink;
+  const primaryName = item.primaryLinkName;
 
   return (
     <article
@@ -680,6 +753,7 @@ function IdeaCard({
           <span className="mr-1 text-xs font-semibold text-sub/80">선물 소개</span>
           {item.reason}
         </p>
+        <FitReasons item={item} compact={!featured} />
 
         {/* 좁은 카드에서는 구매 연결 버튼을 한 줄 전체로, 넓은 카드에서는 나란히 */}
         <div className={`mt-auto flex gap-2 pt-4 ${featured ? "flex-col sm:flex-row" : "flex-col"}`}>
@@ -703,6 +777,7 @@ function IdeaCard({
             {open ? "접기 ▴" : "자세히 보기 ▾"}
           </button>
         </div>
+        <LinkNote link={primaryLink} />
 
         {open && (
           <div id={detailsId} className="mt-4 space-y-3 rounded-2xl bg-cream p-4">
@@ -716,6 +791,7 @@ function IdeaCard({
             <Cautions item={item} />
             <CheckPoints gift={gift} />
             <ProductList products={item.products} isSaved={isSaved} onToggleSave={onToggleSave} />
+            <SearchLinks item={item} />
             {gift.findAt && <p className="text-xs text-sub/80">비슷한 상품은 {gift.findAt}에서도 찾아볼 수 있어요.</p>}
           </div>
         )}
@@ -1358,6 +1434,14 @@ export default function Home() {
   const visibleRest = showAllOthers ? rest : rest.slice(0, INITIAL_OTHERS);
   const budgetStep = results?.budgetStep ?? null;
   const shortage = results && applied ? describeShortage(applied, results) : null;
+  const selectionTips = results && applied ? getSelectionTips(applied, results) : [];
+  // 입력 폼이 마지막 검색 조건과 다른지 (결과 화면의 조건은 항상 마지막 검색 기준)
+  const formDiffers =
+    submitted !== null &&
+    (["relation", "occasion", "budgetId", "age", "unsureTaste", "excludeScent", "excludeSize"] as const).some(
+      (key) => conditions[key] !== submitted[key],
+    ) ||
+    (submitted !== null && conditions.interests.join(",") !== submitted.interests.join(","));
   const removedByInterest = results?.diagnostics.removedByInterest ?? 0;
   // 기본 추천에서 실제로 지킨 조건 (관계·목적은 순서에만 반영)
   const primaryRule = submitted
@@ -1614,6 +1698,11 @@ export default function Home() {
                     필수 항목({REQUIRED_FIELDS.filter((f) => errors[f.key]).map((f) => f.label).join(", ")})을 선택해주세요.
                   </p>
                 )}
+                {formDiffers && (
+                  <p className="mb-3 text-center text-[13px] text-sub" data-testid="form-differs">
+                    바꾼 조건은 아직 결과에 반영되지 않았어요. ‘선물 추천받기’를 누르면 다시 찾아요.
+                  </p>
+                )}
                 <button
                   type="submit"
                   className="h-13 w-full rounded-full bg-coral text-base font-semibold text-white transition-colors hover:bg-coral-hover"
@@ -1641,8 +1730,8 @@ export default function Home() {
               <SectionTitle title={`🎁 ${resultTitle}`} />
 
               {/* Toolbar: 조건 요약 · 바로 적용 필터 · 조건 수정 / 초기화 */}
-              <div className="mb-6 space-y-3 rounded-2xl border border-line bg-white p-4">
-                <p className="flex flex-wrap gap-1.5 text-xs">
+              <div className="mb-6 space-y-3 rounded-2xl border border-line bg-white p-4" data-testid="result-toolbar">
+                <p className="flex flex-wrap gap-1.5 text-xs" data-testid="applied-conditions">
                   <span className="mr-1 text-sub/80">적용한 조건</span>
                   {submittedSummary.map((label) => (
                     <span key={label} className="rounded-full bg-cream px-2 py-0.5 font-medium text-ink">
@@ -1650,7 +1739,10 @@ export default function Home() {
                     </span>
                   ))}
                 </p>
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+                  <span className="text-xs text-sub/80" id="quick-toggles-label">
+                    결과에서 바로 켜고 끄기
+                  </span>
                   {filterToggles.map((toggle) => (
                     <Pill
                       key={toggle.key}
@@ -1728,11 +1820,18 @@ export default function Home() {
                 </div>
               )}
 
+              {selectionTips.length > 0 && (
+                <div data-testid="selection-tips" className="mb-6 rounded-2xl border border-line bg-white px-5 py-3 text-[13px] leading-6 text-sub">
+                  <p className="font-semibold text-ink">선택할 때 참고하세요</p>
+                  <p>{selectionTips.join(" ")}</p>
+                </div>
+              )}
+
               {shortage && (
                 <div role="status" data-testid="shortage" className="mb-6 rounded-2xl border border-line bg-white px-5 py-4 text-sm leading-6 text-sub">
                   <p className="font-semibold text-ink">{shortage.headline}</p>
                   {shortage.reasons.length > 0 && (
-                    <ul className="mt-1 list-inside list-disc">
+                    <ul className="mt-1 list-outside list-disc pl-5">
                       {shortage.reasons.map((reason) => (
                         <li key={reason}>{reason}</li>
                       ))}
@@ -1820,7 +1919,7 @@ export default function Home() {
                 </div>
               )}
               {ageFallback.length > 0 && (
-                <div className={best ? "mt-10 border-t border-line pt-8" : ""}>
+                <div className={best ? "mt-10 border-t border-line pt-8" : ""} data-testid="other-ages">
                   <h3 className="text-lg font-bold tracking-tight text-ink sm:text-[19px]">다른 연령대 추천</h3>
                   <p className="mt-1 text-[13px] text-sub">
                     추천 데이터에 {submittedAge} 추천 연령으로 등록되지 않은 선물이에요. 카테고리·예산·관심사·제외 조건은 기본 추천과 같은 기준으로 골랐고,
@@ -1841,6 +1940,38 @@ export default function Home() {
                     ))}
                   </div>
                 </div>
+              )}
+              {results.scentCheckTotal > 0 && (
+                <details data-testid="scent-unknown" className="mt-10 rounded-2xl border border-line bg-white/70 p-5 sm:p-6">
+                  <summary className="cursor-pointer text-base font-bold tracking-tight text-ink">
+                    향 여부 확인이 필요한 선물 {results.scentCheckTotal}개
+                    <span className="ml-2 text-xs font-normal text-sub/80">기본 추천 수에 포함하지 않아요</span>
+                  </summary>
+                  <p className="mt-2 text-[13px] text-sub">
+                    ‘향 제품 제외’를 켜서 기본 추천에서 뺀 선물이에요. 제품에 따라 향이 있는 것도 없는 것도 있어서, 무향인지 확인한 뒤 골라 주세요. 다른 조건은 기본 추천과 같아요.
+                    {results.scentCheckTotal > results.scentCheck.length &&
+                      ` (후보 ${results.scentCheckTotal}개 중 ${results.scentCheck.length}개 표시)`}
+                  </p>
+                  <div className="mt-4 grid items-start gap-4 md:grid-cols-3">
+                    {results.scentCheck.map((item) => (
+                      <div key={item.gift.id}>
+                        <IdeaCard
+                          item={item}
+                          badge={`향 확인 필요${item.ageFit === "miss" ? " · 다른 연령대" : ""}`}
+                          open={openDetailId === item.gift.id}
+                          onToggle={() => toggleDetail(item.gift.id)}
+                          {...cardActions}
+                        />
+                        {item.scentFreeProducts.length > 0 && (
+                          <p className="mt-2 text-xs text-sub">
+                            향 없음이 확인된 상품:{" "}
+                            {item.scentFreeProducts.map((p) => `${p.brand} ${p.model} (근거: ${p.scentSource})`).join(", ")}
+                          </p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </details>
               )}
               {alternatives.length > 0 && (
                 <div data-testid="alternatives" className="mt-10 rounded-2xl border border-dashed border-coral/40 bg-white/70 p-5 sm:p-6">
@@ -1894,6 +2025,7 @@ export default function Home() {
               <p className="mt-6 text-center text-xs leading-5 text-sub/80">
                 ‘실제 제품 사진’ 표시가 있는 사진은 표시된 모델의 실제 사진이고, 그 밖의 사진은 선물 종류를 보여주는 예시 이미지예요. ‘참고 예산’은 선물 종류의 대략적인 가격대이고, 확인된 판매 가격이 아니에요.
                 검색 링크는 검색 결과로 연결되며 최저가나 구매 가능 여부를 보장하지 않아요.
+                지금 연결된 구매 링크에는 제휴(수수료) 링크가 없어요. 추천 순서는 조건 일치와 선물 데이터로만 정하고, 페이지의 광고는 추천 순서에 반영하지 않아요.
               </p>
             </div>
           ) : (
@@ -1912,7 +2044,9 @@ export default function Home() {
         {/* Featured ideas */}
         <section id="popular" className={`${CONTAINER} scroll-mt-16 pt-20 md:pt-28`}>
           <SectionTitle title="🎁 선물 아이디어 둘러보기">
-            <p className="text-[13px] text-sub/80">처음 고르기 좋은 기본 선물 종류예요. 판매량 순위는 아니에요.</p>
+            <p className="text-[13px] text-sub/80">
+              처음 고르기 좋은 기본 선물 종류예요. 판매량 순위는 아니고, 위에서 고른 추천 조건(향 제품 제외 등)은 적용하지 않은 목록이에요.
+            </p>
           </SectionTitle>
           <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {FEATURED_GIFTS.map((gift) => (

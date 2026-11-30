@@ -1,6 +1,7 @@
 import { KAKAO_PRODUCTS } from "./kakao-products";
 import { OFFICIAL_PRODUCTS } from "./official-products";
 import { PRICE_COMPARE_PRODUCTS } from "./price-compare-products";
+import { SEARCH_SITES, buildSearchUrl, type SearchSiteId } from "./search-sites";
 
 export const AGES = ["10대", "20대", "30대", "40대", "50대", "60대 이상"] as const;
 /** 받는 분의 연령대 (추천 필터용). 50대·60대 이상은 "50대 이상"으로 묶는다 */
@@ -116,7 +117,16 @@ export type Gift = {
   occasions: Occasion[];
   /** 추천 연령. 없으면 모든 연령의 공통 후보 */
   ages?: Age[];
+  /**
+   * 선물 소개: 이 선물이 무엇인지 설명하는 중립 문장. 관계·목적(예: "집들이 선물")이나
+   * 확인되지 않은 효과·인기를 넣지 않는다. 조건에 따른 문구는 contextNotes에 둔다.
+   */
   reason: string;
+  /**
+   * 관계·목적별 맞춤 문구. 사용자가 고른 관계·목적이 이 선물의 태그와 실제로 일치할 때만 "추천한 이유"에 보여준다.
+   * note의 relation/occasion은 반드시 이 선물의 relations/occasions에 있어야 한다 (테스트로 검사).
+   */
+  contextNotes: ContextNote[];
   detail: string;
   popularity: number;
   /** 대표 사진. 없으면 이모지 카드로 표시 */
@@ -126,14 +136,24 @@ export type Gift = {
   size: SizeInfo;
   /** 선택 전 확인할 점 (기존 고르는 팁(detail)에서 정리한 확인 항목) */
   checkPoints: string[];
-  /** 가격 비교 검색어 (대표 제품이 없을 때 사용) */
+  /** 대표 검색어 (첫 번째 searchTerms) */
   searchKeyword: string;
+  /**
+   * 외부 검색어. "선크림·립케어 세트"처럼 서로 다른 상품을 묶은 이름은 상품별로 나눠 적는다.
+   * 기호(·, 괄호)를 넣지 않는다.
+   */
+  searchTerms: string[];
+  /** 이 종류를 검색할 곳 (카테고리에 맞춰 정하고, 확인한 검색처만 쓴다) */
+  searchSite: SearchSiteId;
   /** 이름·문구 각인이나 주문 제작이 가능한 선물 (카테고리가 아니라 태그로만 표시) */
   custom?: boolean;
   /** 비슷한 상품을 찾아볼 만한 곳 (참고용 안내, 링크 아님) */
   findAt?: string;
   products: Product[];
 };
+
+/** 관계·목적별 맞춤 문구 (선물 소개와 분리) */
+export type ContextNote = { relation?: Relation; occasion?: Occasion; text: string };
 
 export type PriceRange = {
   min: number;
@@ -153,8 +173,17 @@ export type Product = {
   color?: string;
   /** 대표 가격. 확인한 상품이면 확인 당시 가격, 아니면 참고용 예시 값 */
   price: number;
-  /** 가격비교 사이트에서 검색할 때 쓰는 키워드 */
+  /** 검색어: 브랜드 + 모델명 + (색상·용량 등 옵션) */
   searchKeyword: string;
+  /** 검색할 곳 (선물 종류의 검색처를 따른다) */
+  searchSite: SearchSiteId;
+  /**
+   * 이 모델의 향 여부. 제조사·판매처 표기로 확인했을 때만 넣고 scentSource에 근거를 적는다.
+   * 선물 종류(Gift.scent)는 바꾸지 않는다: 무향 상품 하나가 확인돼도 종류 전체를 무향으로 보지 않는다.
+   */
+  scent?: ScentInfo;
+  /** 향 여부 근거 (scent가 있으면 필수) */
+  scentSource?: string;
   /** 가격대. 확인한 상품은 확인 가격 그대로, 예시 상품은 참고용 범위 */
   priceRange: PriceRange;
   /** 가격비교 사이트의 상품 페이지 주소. 없으면 searchKeyword로 검색 결과를 연다 */
@@ -187,7 +216,7 @@ export type Product = {
 // 대표 가격만 적어두면 가격대·검색 키워드·ID 등은 자동으로 만들어진다
 export type ProductSeed = Omit<
   Product,
-  "searchKeyword" | "priceRange" | "id" | "kind" | "giftId" | "imageType" | "linkType"
+  "searchKeyword" | "priceRange" | "id" | "kind" | "giftId" | "imageType" | "linkType" | "searchSite"
 > &
   Partial<Pick<Product, "searchKeyword" | "priceRange">>;
 
@@ -242,10 +271,24 @@ export const OCCASION_EMOJI: Record<Occasion, string> = {
 
 type GiftSeed = Omit<
   Gift,
-  "kind" | "image" | "imageType" | "scent" | "size" | "checkPoints" | "products" | "popularity" | "searchKeyword"
+  | "kind"
+  | "image"
+  | "imageType"
+  | "scent"
+  | "size"
+  | "checkPoints"
+  | "products"
+  | "popularity"
+  | "searchKeyword"
+  | "searchTerms"
+  | "searchSite"
+  | "contextNotes"
 > & {
   popularity?: number;
-  searchKeyword?: string;
+  /** 이름에 여러 상품이 묶였거나 기호가 있으면 반드시 적는다 */
+  searchTerms?: string[];
+  searchSite?: SearchSiteId;
+  contextNotes?: ContextNote[];
 };
 
 const FIND_FASHION = "무신사·29CM";
@@ -270,7 +313,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인", "친구", "형제자매"],
     occasions: ["생일", "기념일", "졸업", "크리스마스"],
     ages: ["10대", "20대", "30대"],
-    reason: "매일 들고 다니며 쓰는 물건이라 받을 때마다 선물한 사람이 떠올라요.",
+    reason: "휴대폰과 무선으로 연결해 매일 들고 다니며 쓰는 이어폰이에요.",
     detail: "노이즈 캔슬링 여부와 착용감을 확인해 보세요. 기존 휴대폰과 같은 브랜드면 연결이 더 편해요.",
     popularity: 98,
   },
@@ -286,7 +329,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인", "친구"],
     occasions: ["생일", "기념일", "크리스마스"],
     ages: ["20대", "30대", "40대"],
-    reason: "나만의 향을 선물하는 건 특별한 날을 오래 기억하게 해줘요.",
+    reason: "향 계열과 용량을 골라 선물하는 향수예요.",
     detail: "취향을 모르면 호불호가 적은 시트러스나 머스크 계열, 또는 미니 향수 세트를 추천해요.",
     popularity: 95,
     findAt: FIND_BEAUTY,
@@ -303,8 +346,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["직장동료", "친구", "선생님", "형제자매"],
     occasions: ["감사", "생일", "졸업"],
     ages: ["10대", "20대", "30대", "40대", "50대"],
-    reason: "부담 없는 가격에 실용성이 높아 누구에게나 무난한 선물이에요.",
+    reason: "음료를 보온·보냉해 담아 두는 컵이에요.",
     detail: "보온·보냉 성능과 세척 편의성을 확인하세요. 이니셜 각인을 넣으면 더 특별해져요.",
+    contextNotes: [{ relation: "직장동료", text: "매일 쓰는 실용품이라 직장동료에게 가볍게 건네기 좋아요." }],
     popularity: 88,
     findAt: FIND_LIVING,
   },
@@ -337,7 +381,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["선생님", "친구", "직장동료", "부모님"],
     occasions: ["감사", "졸업", "생일"],
     ages: ["10대", "20대", "30대", "40대", "50대", "60대 이상"],
-    reason: "짧은 손편지를 함께 넣으면 가격 이상의 마음이 전해져요.",
+    reason: "받는 분의 관심 분야에 맞춰 고르는 도서예요. 첫 장에 짧은 메시지를 적어 줄 수 있어요.",
     detail: "관심 분야의 베스트셀러나 에세이가 무난해요. 첫 장에 메시지를 적어 주세요.",
     popularity: 76,
   },
@@ -369,8 +413,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["직장동료", "친구", "부모님", "선생님"],
     occasions: ["집들이", "감사", "크리스마스"],
     ages: ["20대", "30대", "40대", "50대"],
-    reason: "공간을 기분 좋은 향으로 채워 주는, 집들이 선물의 정석이에요.",
+    reason: "공간에 두고 은은한 향을 즐기는 실내용 방향 제품이에요.",
     detail: "은은한 우디·코튼 계열이 호불호가 적어요. 고급스러운 병 디자인을 고르면 좋아요.",
+    contextNotes: [{ occasion: "집들이", text: "새 공간에 두고 쓰는 물건이라 집들이 선물로 어울려요." }],
     popularity: 90,
     findAt: FIND_LIVING,
   },
@@ -402,7 +447,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["부모님", "직장동료", "선생님", "친구"],
     occasions: ["집들이", "감사", "생일"],
     ages: ["20대", "30대", "40대", "50대", "60대 이상"],
-    reason: "여유로운 커피 한 잔의 시간을 선물할 수 있어요.",
+    reason: "드리퍼·서버 등으로 커피를 직접 내려 마시는 도구 세트예요.",
     detail: "드리퍼, 서버, 원두가 함께 든 세트면 바로 시작할 수 있어요.",
     popularity: 86,
     findAt: FIND_LIVING,
@@ -419,7 +464,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["친구", "형제자매"],
     occasions: ["생일", "졸업", "크리스마스"],
     ages: ["10대", "20대"],
-    reason: "원하는 게임을 직접 고를 수 있어 실패 없는 선물이에요.",
+    reason: "받는 분이 쓰는 게임 플랫폼에서 원하는 게임이나 콘텐츠를 고를 수 있는 충전 카드예요.",
     detail: "상대가 주로 쓰는 게임 플랫폼(스팀, 닌텐도, 플레이스테이션 등)을 먼저 확인하세요.",
     popularity: 72,
   },
@@ -435,8 +480,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["부모님", "선생님"],
     occasions: ["감사", "생일", "기념일"],
     ages: ["40대", "50대", "60대 이상"],
-    reason: "늘 고생하시는 분께 건강과 휴식을 함께 선물할 수 있어요.",
+    reason: "목과 어깨에 두르고 쓰는 전동 안마기예요.",
     detail: "무선 충전식이 사용하기 편해요. 온열 기능이 있으면 만족도가 더 높아요.",
+    searchTerms: ["목 어깨 안마기"],
     popularity: 91,
   },
   {
@@ -452,7 +498,8 @@ const BASE_GIFTS: GiftSeed[] = [
     occasions: ["생일", "졸업", "기념일"],
     ages: ["20대", "30대", "40대", "50대"],
     reason: "매일 쓰는 소품이라 오래도록 곁에 남는 선물이에요.",
-    detail: "사회 초년생 졸업 선물로 특히 인기가 많아요. 이니셜 각인 서비스를 활용해 보세요.",
+    detail: "이니셜 각인 서비스를 활용해 보세요.",
+    contextNotes: [{ occasion: "졸업", text: "카드·신분증을 자주 꺼내 쓰게 되는 새 출발 시기에 쓰기 좋아요." }],
     popularity: 80,
     findAt: FIND_FASHION,
   },
@@ -468,8 +515,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["직장동료", "선생님", "친구", "부모님"],
     occasions: ["감사", "크리스마스", "생일"],
     ages: ["20대", "30대", "40대", "50대", "60대 이상"],
-    reason: "가볍게 마음을 전하기 좋고, 누구나 부담 없이 쓸 수 있어요.",
+    reason: "손에 바르는 핸드크림을 선물용으로 구성한 세트예요.",
     detail: "향이 강하지 않은 제품이 무난해요. 예쁜 포장 세트를 고르면 선물 느낌이 살아나요.",
+    searchTerms: ["핸드크림 선물세트"],
     popularity: 87,
     findAt: FIND_BEAUTY,
   },
@@ -518,7 +566,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인", "부모님"],
     occasions: ["기념일", "생일", "졸업"],
     ages: ["20대", "30대", "40대", "50대"],
-    reason: "건강 관리와 알림 확인을 한 번에 할 수 있는 특별한 선물이에요.",
+    reason: "운동 기록과 알림 확인 기능이 있는 손목 착용 기기예요.",
     detail: "사용 중인 휴대폰과 호환되는지 꼭 확인하세요. 운동 기록 기능을 살펴보면 좋아요.",
     popularity: 89,
   },
@@ -553,7 +601,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인", "부모님"],
     occasions: ["기념일", "크리스마스", "생일"],
     ages: ["20대", "30대", "40대", "50대"],
-    reason: "한 벌로 겨울 내내 입을 수 있어 특별한 날에 마음먹고 하기 좋은 선물이에요.",
+    reason: "겨울에 입는 울 소재 코트예요.",
     detail: "어깨 너비와 기장이 중요해요. 교환·환불이 쉬운 곳에서 고르면 부담이 줄어요.",
     findAt: FIND_FASHION,
   },
@@ -569,8 +617,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["친구", "형제자매", "연인"],
     occasions: ["생일", "졸업", "크리스마스"],
     ages: ["10대", "20대", "30대"],
-    reason: "편하게 자주 입는 옷이라 실용적이고, 좋아하는 브랜드면 만족도가 높아요.",
+    reason: "편하게 자주 입는 맨투맨·후드티예요.",
     detail: "넉넉한 핏을 좋아하는지 확인하세요. 기모 여부에 따라 입는 계절이 달라져요.",
+    searchTerms: ["맨투맨", "후드티"],
     findAt: FIND_FASHION,
   },
   {
@@ -585,8 +634,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인"],
     occasions: ["기념일", "크리스마스"],
     ages: ["20대", "30대"],
-    reason: "함께하는 시간을 떠올리게 하는 커플 아이템이에요.",
+    reason: "두 사람이 같은 디자인으로 입는 커플 잠옷 세트예요.",
     detail: "면·모달 소재가 편해요. 세탁 후 줄어드는지 후기를 확인해 보세요.",
+    contextNotes: [{ relation: "연인", text: "두 사람이 함께 입는 커플 아이템이에요." }],
     findAt: FIND_FASHION,
   },
   // 패션 · 신발
@@ -604,6 +654,7 @@ const BASE_GIFTS: GiftSeed[] = [
     ages: ["20대", "30대", "40대", "50대"],
     reason: "출근룩부터 데이트룩까지 단정하게 어울리는 신발이에요.",
     detail: "발볼과 사이즈를 꼭 확인하세요. 가죽은 처음에 딱 맞게 신으면 점점 편해져요.",
+    searchTerms: ["가죽 로퍼", "첼시 부츠"],
     findAt: FIND_FASHION,
   },
   {
@@ -634,8 +685,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인", "부모님"],
     occasions: ["기념일", "생일", "졸업"],
     ages: ["20대", "30대", "40대", "50대"],
-    reason: "매일 들고 다니는 가방이라 특별한 날의 선물로 오래 기억돼요.",
+    reason: "매일 들고 다니는 가죽 숄더백·토트백이에요.",
     detail: "노트북·서류가 들어가는지, 어깨끈 길이를 조절할 수 있는지 확인해 보세요.",
+    searchTerms: ["가죽 숄더백", "가죽 토트백"],
     findAt: FIND_FASHION,
   },
   {
@@ -666,8 +718,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["친구", "형제자매", "연인"],
     occasions: ["졸업", "생일"],
     ages: ["10대", "20대", "30대"],
-    reason: "등하교·출퇴근에 매일 쓰는 가방이라 새 출발 선물로 잘 어울려요.",
+    reason: "등하교·출퇴근에 매일 메는 가방이에요.",
     detail: "노트북 수납 칸과 무게를 확인하세요.",
+    contextNotes: [{ occasion: "졸업", text: "새 학기나 새 직장을 시작할 때 바로 쓸 수 있어요." }],
     findAt: FIND_FASHION,
   },
   {
@@ -699,8 +752,10 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인"],
     occasions: ["기념일", "생일", "크리스마스"],
     ages: ["20대", "30대"],
-    reason: "늘 몸에 지니는 액세서리라 기념일 선물로 의미가 커요.",
+    reason: "늘 몸에 지니는 실버 목걸이·반지 같은 액세서리예요.",
     detail: "반지는 호수를, 목걸이는 길이를 확인하세요. 금속 알레르기가 있으면 소재를 꼭 살펴보세요.",
+    contextNotes: [{ occasion: "기념일", text: "늘 지니는 물건이라 기념일을 떠올리게 하는 선물로 고르기 좋아요." }],
+    searchTerms: ["실버 목걸이", "실버 반지"],
     findAt: FIND_FASHION,
   },
   {
@@ -733,6 +788,7 @@ const BASE_GIFTS: GiftSeed[] = [
     ages: ["10대", "20대", "30대"],
     reason: "평소 스타일에 쉽게 더할 수 있는 부담 없는 패션 아이템이에요.",
     detail: "사이즈 조절 가능 여부를 확인하세요.",
+    searchTerms: ["볼캡", "비니"],
     findAt: FIND_FASHION,
   },
   {
@@ -747,8 +803,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인", "부모님", "형제자매"],
     occasions: ["졸업", "기념일", "생일"],
     ages: ["20대", "30대", "40대", "50대"],
-    reason: "졸업·취업처럼 새 출발을 축하할 때 의미 있는 선물이에요.",
+    reason: "매일 손목에 차는 시계로, 디자인과 줄 소재를 고를 수 있어요.",
     detail: "손목 둘레와 줄 소재(가죽·메탈)를 확인하세요. 각인 서비스가 있으면 더 특별해요.",
+    contextNotes: [{ occasion: "졸업", text: "졸업·취업처럼 새 출발을 축하하는 의미를 담기 좋아요." }],
     findAt: FIND_FASHION,
   },
   // 뷰티
@@ -780,8 +837,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인"],
     occasions: ["기념일", "생일"],
     ages: ["20대", "30대", "40대"],
-    reason: "특별한 날 마음먹고 하는 향수 선물로, 오래 쓰는 큰 용량이에요.",
+    reason: "100ml 큰 용량의 니치 브랜드 향수예요.",
     detail: "평소 쓰는 향을 알고 있을 때 고르면 실패가 적어요.",
+    searchTerms: ["니치 향수 100ml"],
     findAt: FIND_BEAUTY,
   },
   {
@@ -812,7 +870,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["부모님", "연인"],
     occasions: ["생일", "감사", "기념일"],
     ages: ["30대", "40대", "50대", "60대 이상"],
-    reason: "평소 직접 사기엔 망설여지는 고급 크림을 선물로 드리기 좋아요.",
+    reason: "가격대가 높은 고급 라인의 스킨케어 크림이에요.",
     detail: "같은 라인의 샘플이나 미니어처가 함께 든 세트를 고르면 좋아요.",
     findAt: FIND_BEAUTY,
   },
@@ -830,6 +888,7 @@ const BASE_GIFTS: GiftSeed[] = [
     ages: ["10대", "20대", "30대"],
     reason: "매일 바르는 필수품이라 가볍게 주고받기 좋아요.",
     detail: "백탁이 적은 제품, 무향 립밤이 무난해요.",
+    searchTerms: ["선크림", "립밤"],
     findAt: FIND_BEAUTY,
   },
   {
@@ -846,6 +905,7 @@ const BASE_GIFTS: GiftSeed[] = [
     ages: ["20대", "30대", "40대"],
     reason: "향이 좋은 바디 제품은 매일의 샤워 시간을 기분 좋게 만들어줘요.",
     detail: "같은 향으로 맞춘 세트가 선물용으로 좋아요.",
+    searchTerms: ["바디워시 로션 세트"],
     findAt: FIND_BEAUTY,
   },
   {
@@ -876,8 +936,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인", "부모님", "형제자매"],
     occasions: ["생일", "기념일", "크리스마스"],
     ages: ["20대", "30대", "40대", "50대"],
-    reason: "매일 쓰는 드라이어를 바꾸면 머리 말리는 시간이 확 줄어요.",
+    reason: "고속 모터를 쓴 헤어드라이어예요.",
     detail: "무게와 소음, 함께 들어 있는 노즐 구성을 확인하세요.",
+    searchSite: "danawa",
     findAt: FIND_BEAUTY,
   },
   // 리빙
@@ -895,6 +956,7 @@ const BASE_GIFTS: GiftSeed[] = [
     ages: ["20대", "30대", "40대"],
     reason: "불을 붙이지 않는 캔들 워머와 함께면 안전하게 향을 즐길 수 있어요.",
     detail: "은은한 향과 무드 조명 기능이 있는 워머를 고르면 인테리어 효과도 있어요.",
+    searchTerms: ["향초", "캔들 워머"],
     findAt: FIND_LIVING,
   },
   {
@@ -909,8 +971,10 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["부모님", "친구", "형제자매"],
     occasions: ["집들이", "기념일", "감사"],
     ages: ["30대", "40대", "50대", "60대 이상"],
-    reason: "새 집의 식탁을 채워 주는, 오래 쓰는 집들이 선물이에요.",
+    reason: "매일 식탁에서 쓰는 그릇·수저 세트예요.",
     detail: "식기세척기·전자레인지 사용 가능 여부를 확인하세요.",
+    contextNotes: [{ occasion: "집들이", text: "새 집 살림을 채우는 물건이라 집들이 선물로 어울려요." }],
+    searchTerms: ["식기 세트", "커트러리 세트"],
     findAt: FIND_LIVING,
   },
   {
@@ -925,8 +989,11 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인", "친구", "형제자매", "부모님"],
     occasions: ["집들이", "생일"],
     ages: ["20대", "30대", "40대"],
-    reason: "주방에 두기만 해도 분위기가 살아나는, 새 집에 어울리는 소형 가전이에요.",
+    reason: "디자인을 살린 전기포트·토스터 같은 주방 소형 가전이에요.",
     detail: "전압(220V)과 정격 용량을 확인하고, 주방 색감에 맞는 색을 고르세요.",
+    contextNotes: [{ occasion: "집들이", text: "새 주방에 두고 바로 쓸 수 있는 가전이에요." }],
+    searchTerms: ["디자인 전기포트", "디자인 토스터"],
+    searchSite: "danawa",
     findAt: FIND_LIVING,
   },
   {
@@ -941,8 +1008,10 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["친구", "연인", "형제자매"],
     occasions: ["집들이", "생일", "크리스마스"],
     ages: ["10대", "20대", "30대", "40대"],
-    reason: "방 분위기를 바로 바꿔 주는, 자취방·새 집에 잘 어울리는 선물이에요.",
+    reason: "밝기나 색온도를 바꿔 방 분위기를 연출하는 조명이에요.",
     detail: "밝기·색온도 조절과 충전식 여부를 확인하세요.",
+    contextNotes: [{ occasion: "집들이", text: "새 집 인테리어에 더하기 좋은 소품이에요." }],
+    searchTerms: ["무드등", "스탠드 조명"],
     findAt: FIND_LIVING,
   },
   {
@@ -957,8 +1026,9 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["부모님", "형제자매", "친구"],
     occasions: ["집들이"],
     ages: ["30대", "40대", "50대"],
-    reason: "거실이나 침대 옆에 두고 오래 쓰는 가구라 집들이 선물로 존재감이 있어요.",
+    reason: "거실이나 침대 옆에 두고 쓰는 작은 가구예요.",
     detail: "놓을 공간의 크기와 집 인테리어 톤을 먼저 물어보세요.",
+    contextNotes: [{ occasion: "집들이", text: "새 집에 놓을 가구라 집들이 선물로 어울려요." }],
     findAt: FIND_LIVING,
   },
   {
@@ -973,7 +1043,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["부모님", "형제자매", "연인"],
     occasions: ["집들이", "감사", "기념일"],
     ages: ["30대", "40대", "50대", "60대 이상"],
-    reason: "매일 밤 쓰는 침구를 바꾸면 잠자리 만족도가 크게 달라져요.",
+    reason: "매일 쓰는 침구를 호텔 침구 스타일로 바꿀 수 있는 세트예요.",
     detail: "침대 사이즈(SS·Q·K)를 꼭 확인하세요. 사계절용 면 소재가 무난해요.",
     findAt: FIND_LIVING,
   },
@@ -1051,6 +1121,7 @@ const BASE_GIFTS: GiftSeed[] = [
     ages: ["10대", "20대", "30대", "40대", "50대"],
     reason: "공부·독서·영상 시청을 한 기기로 할 수 있는 큰 선물이에요.",
     detail: "주로 쓸 용도(필기·독서·영상)에 맞춰 화면 크기와 저장 용량을 고르세요.",
+    searchTerms: ["태블릿", "전자책 리더기"],
   },
   // 건강
   {
@@ -1065,8 +1136,11 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["부모님", "선생님", "직장동료"],
     occasions: ["감사", "생일"],
     ages: ["40대", "50대", "60대 이상"],
-    reason: "건강을 챙겨 드리고 싶은 마음을 전하기 좋은 감사 선물이에요.",
+    reason: "홍삼 등 건강식품을 선물용으로 구성한 세트예요.",
     detail: "복용 중인 약이 있다면 성분을 확인하세요. 스틱형이 먹기 편해요.",
+    contextNotes: [{ occasion: "감사", text: "건강을 챙겨 드리고 싶은 마음을 담아 고르는 선물이에요." }],
+    searchTerms: ["홍삼 선물세트", "건강식품 선물세트"],
+    searchSite: "kakao-gift",
   },
   {
     id: "foot-massager",
@@ -1080,7 +1154,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["부모님"],
     occasions: ["감사", "생일"],
     ages: ["50대", "60대 이상"],
-    reason: "오래 서 계시거나 많이 걸으시는 분의 피로를 풀어 드려요.",
+    reason: "발을 넣고 쓰는 전동 마사지기예요.",
     detail: "발 크기에 맞는지, 온열 기능과 강도 조절이 있는지 확인하세요.",
   },
   {
@@ -1095,7 +1169,7 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인", "친구", "형제자매"],
     occasions: ["생일", "크리스마스"],
     ages: ["20대", "30대", "40대"],
-    reason: "운동 후 뭉친 근육을 풀어 주어 운동을 즐기는 분께 실용적이에요.",
+    reason: "운동 후 근육 마사지에 쓰는 휴대용 전동 마사지 기기예요.",
     detail: "무게와 소음, 배터리 사용 시간을 확인하세요. 헤드 구성이 다양하면 좋아요.",
   },
   {
@@ -1112,6 +1186,7 @@ const BASE_GIFTS: GiftSeed[] = [
     ages: ["20대", "30대", "40대"],
     reason: "집에서 운동을 시작하려는 분께 바로 쓸 수 있는 구성이에요.",
     detail: "매트 두께(6~10mm)와 미끄럼 방지 여부를 확인하세요.",
+    searchTerms: ["요가매트"],
   },
   // 취미
   {
@@ -1174,6 +1249,7 @@ const BASE_GIFTS: GiftSeed[] = [
     ages: ["20대", "30대", "40대", "50대"],
     reason: "이름이나 이니셜을 새겨 세상에 하나뿐인 선물이 돼요.",
     detail: "제작 기간이 걸리니 날짜를 넉넉히 잡고 주문하세요.",
+    searchSite: "idus",
     findAt: FIND_CUSTOM,
   },
   {
@@ -1190,6 +1266,8 @@ const BASE_GIFTS: GiftSeed[] = [
     occasions: ["기념일", "생일"],
     reason: "함께 찍은 사진을 그림으로 남겨 주는 특별한 선물이에요.",
     detail: "원본 사진 해상도와 수정 횟수, 액자 포함 여부를 확인하세요.",
+    searchTerms: ["커스텀 일러스트", "초상화 주문제작"],
+    searchSite: "idus",
     findAt: FIND_CUSTOM,
   },
   {
@@ -1221,8 +1299,10 @@ const BASE_GIFTS: GiftSeed[] = [
     relations: ["연인"],
     occasions: ["기념일"],
     ages: ["20대", "30대", "40대"],
-    reason: "날짜나 문구를 새긴 반지로 기념일을 오래 간직할 수 있어요.",
+    reason: "날짜나 문구를 새겨 주문 제작하는 실버 반지예요.",
     detail: "반지 호수를 정확히 확인하세요. 수작업이라 제작 기간이 걸려요.",
+    contextNotes: [{ occasion: "기념일", text: "기념일 날짜나 문구를 새겨 남길 수 있어요." }],
+    searchSite: "idus",
     findAt: FIND_CUSTOM,
   },
 ];
@@ -1362,7 +1442,8 @@ const GIFT_TRAITS: Record<string, { scent: ScentInfo; size: SizeInfo; checks: st
   "game-card": { scent: "no", size: "none", checks: ["주로 쓰는 게임 플랫폼 (스팀·닌텐도·플레이스테이션 등)"] },
   massager: { scent: "no", size: "none", checks: ["무선 충전식 여부", "온열 기능 여부"] },
   wallet: { scent: "no", size: "none", checks: ["이니셜 각인 서비스 가능 여부"] },
-  cosmetics: { scent: "yes", size: "none", checks: ["향의 세기 (강하지 않은 제품이 무난)", "선물 포장 구성"] },
+  // 핸드크림은 무향 제품도 유향 제품도 있어 종류 전체를 한쪽으로 판단하지 않는다
+  cosmetics: { scent: "unknown", size: "none", checks: ["향 유무와 세기 (향이 있다면 강하지 않은 제품이 무난)", "선물 포장 구성"] },
   "travel-pouch": { scent: "no", size: "none", checks: ["방수 소재 여부", "크기별 구성"] },
   cookware: { scent: "no", size: "none", checks: ["인덕션 사용 가능 여부", "코팅 내구성"] },
   smartwatch: { scent: "no", size: "unknown", checks: ["사용 중인 휴대폰과의 호환성", "필요한 운동 기록 기능"] },
@@ -1433,7 +1514,25 @@ export function slugify(value: string): string {
     .replace(/^-+|-+$/g, "");
 }
 
-function toProduct(seed: ProductSeed, giftId: string): Product {
+/** 카테고리에 맞는 기본 검색처 (선물 종류에서 searchSite로 바꿀 수 있다) */
+function defaultSearchSite(gift: Pick<GiftSeed, "category" | "subcategory">): SearchSiteId {
+  switch (gift.category) {
+    case "패션":
+      return "musinsa";
+    case "뷰티":
+      return "kakao-gift";
+    case "리빙":
+      return "ohouse";
+    case "취미":
+      if (gift.subcategory === "도서") return "kyobo";
+      if (gift.subcategory === "공예" || gift.subcategory === "포토") return "idus";
+      return "danawa";
+    default:
+      return "danawa"; // 디지털·건강(기기)
+  }
+}
+
+function toProduct(seed: ProductSeed, giftId: string, searchSite: SearchSiteId): Product {
   const { price } = seed;
   const step = priceStep(price);
   const base = {
@@ -1441,8 +1540,10 @@ function toProduct(seed: ProductSeed, giftId: string): Product {
     id: `${giftId}--${slugify(`${seed.brand} ${seed.model}`)}`,
     kind: "product" as const,
     giftId,
+    searchSite,
     imageType: (seed.image ? "product" : "none") as ImageType,
-    searchKeyword: seed.searchKeyword ?? `${seed.brand} ${seed.model}`,
+    // 브랜드 + 모델명 + 옵션(색상·용량)
+    searchKeyword: seed.searchKeyword ?? [seed.brand, seed.model, seed.color].filter(Boolean).join(" "),
     // 확인한 상품은 확인 가격 그대로, 예시 상품은 ±15% 참고 범위 (화면에는 가격 미확인으로 표시)
     priceRange:
       seed.priceRange ??
@@ -1485,11 +1586,16 @@ if (process.env.NODE_ENV !== "production") {
 export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => {
   const traits = GIFT_TRAITS[gift.id] ?? { scent: "unknown", size: "unknown", checks: [] };
   const image = GIFTS_WITH_IMAGE.has(gift.id) ? `/images/gifts/${IMAGE_FILES[gift.id] ?? `${gift.id}.jpg`}` : undefined;
+  const searchTerms = gift.searchTerms ?? [gift.name];
+  const searchSite = gift.searchSite ?? defaultSearchSite(gift);
   return {
     ...gift,
     kind: "idea",
     popularity: gift.popularity ?? NEW_GIFT_POPULARITY,
-    searchKeyword: gift.searchKeyword ?? gift.name,
+    contextNotes: gift.contextNotes ?? [],
+    searchTerms,
+    searchKeyword: searchTerms[0],
+    searchSite,
     image,
     // 지금 연결된 사진은 모두 선물 종류를 보여주는 예시 사진 (public/images/gifts/CREDITS.md)
     imageType: image ? "example" : "none",
@@ -1503,7 +1609,7 @@ export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => {
         ...OFFICIAL_PRODUCTS.filter((item) => item.giftId === gift.id),
         ...PRICE_COMPARE_PRODUCTS.filter((item) => item.giftId === gift.id),
         ...(PRODUCTS[gift.id] ?? []),
-      ].map((seed) => toProduct(seed, gift.id)),
+      ].map((seed) => toProduct(seed, gift.id, searchSite)),
     ),
   };
 });
@@ -1574,6 +1680,11 @@ export type Recommendation = {
   relevance: Relevance;
   /** 선물의 기본 소개 한 문장 (선택한 조건과 무관한 선물 데이터의 설명) */
   reason: string;
+  /**
+   * 이번 조건에서 추천한 이유 (카드 앞면). 실제로 일치한 관계·목적·관심사·연령대와 예산 판정만 쓰고,
+   * 관계·목적이 일치할 때만 그 관계·목적의 맞춤 문구(contextNotes)를 붙인다. 선물 소개(reason)와 섞지 않는다.
+   */
+  fitReasons: string[];
   /** 선택한 조건에 따른 추천 근거. 선물 데이터의 태그로 확인되는 내용만 담는다 */
   evidence: string[];
   /** 선택했지만 이 선물 데이터와 일치하지 않는 관계·목적·연령대 */
@@ -1594,6 +1705,14 @@ export type Recommendation = {
   featuredProduct: Product | null;
   /** 선택한 연령대와의 관계 (상관없음이면 "common") */
   ageFit: AgeFit;
+  /** 카드의 대표 구매 연결: 확인된 상품 페이지 → 선물 종류 검색 */
+  primaryLink: PurchaseLink;
+  /** primaryLink가 가리키는 이름 (상품이면 브랜드·모델, 아니면 선물 종류 이름) */
+  primaryLinkName: string;
+  /** 선물 종류 검색 링크 (검색어별). 예산이 적용됐는지는 각 링크의 budgetApplied로 알 수 있다 */
+  searchLinks: PurchaseLink[];
+  /** 향 없음이 근거와 함께 확인된 상품 (선물 종류의 향 여부와 별개) */
+  scentFreeProducts: Product[];
   /** 순위를 낮춘 이유나 추가로 확인할 점 */
   cautions: string[];
 };
@@ -1633,9 +1752,14 @@ export type Alternative = {
 export type Diagnostics = {
   /** 선택한 카테고리 안의 선물 아이디어 수 */
   inCategory: number;
-  /** 향 제품 제외로 빠진 수 */
+  /**
+   * 향 제품 제외로 빠진 수. 카테고리·예산·관심사는 맞아서 제외 조건이 없었다면 후보였을 선물만 센다
+   * (향 있음 + 향 불확실). 불확실한 것은 scentUnknown에도 따로 센다.
+   */
   removedByScent: number;
-  /** 사이즈 선택 필요로 빠진 수 */
+  /** removedByScent 중 향 여부가 불확실해 ‘향 여부 확인이 필요한 선물’로 따로 모은 수 */
+  scentUnknown: number;
+  /** 사이즈 선택 필요로 빠진 수 (같은 기준, 향으로 이미 빠진 것은 제외) */
   removedBySize: number;
   /** 제외 조건 적용 후 예산 밖이라 빠진 수 */
   outOfBudget: number;
@@ -1670,6 +1794,12 @@ export type RecommendationResult = {
   otherAges: Recommendation[];
   /** 다른 연령대 후보 수 (표시 제한 전) */
   otherAgesTotal: number;
+  /**
+   * ‘향 제품 제외’를 켰을 때 향 여부가 불확실해 기본 추천·대안에서 뺀 선물 (나머지 기준은 기본 추천과 같음).
+   * 기본 추천 수(primaryTotal)에 넣지 않는다. 연령대가 다른 선물도 포함하며 ageFit으로 구분한다.
+   */
+  scentCheck: Recommendation[];
+  scentCheckTotal: number;
   /** 기본 추천이 부족할 때 조건 하나를 바꿔 찾은 대안 (기본 결과와 중복 없음) */
   alternatives: Alternative[];
   diagnostics: Diagnostics;
@@ -1763,33 +1893,90 @@ export function formatPrice(gift: Gift): string {
   return formatPriceRange({ min: gift.priceMin, max: gift.priceMax });
 }
 
-const SEARCH_URL = "https://search.danawa.com/dsearch.php?query=";
+export type PurchaseLink = {
+  /** seller = 확인한 판매 페이지, price-compare = 같은 모델의 가격 비교 페이지, search = 검색 결과 (상품 확정 아님) */
+  type: LinkType;
+  url: string;
+  label: string;
+  /** 연결되는 사이트 이름 */
+  site: string;
+  /** 검색 링크의 검색어 */
+  query?: string;
+  /** 외부 검색 결과에 예산(가격 필터)이 실제로 적용됐는지. 가격 필터가 확인된 검색처에서만 true */
+  budgetApplied: boolean;
+  /** 제휴(수수료) 링크 여부. 지금 데이터에는 제휴 링크가 없다. 제휴 여부는 추천 순서에 쓰지 않는다 */
+  affiliate: boolean;
+};
 
-/** 검색 결과 링크 (최저가·구매 확정 링크가 아님). 검색어는 URL 인코딩한다 */
-export function getSearchUrl(target: Pick<Product | Gift, "searchKeyword">): string {
-  return `${SEARCH_URL}${encodeURIComponent(target.searchKeyword)}`;
+/** 검색 결과 링크 (최저가·구매 확정 링크가 아님). 가격 필터가 확인된 검색처에만 예산을 넘긴다 */
+export function getSearchLink(
+  siteId: SearchSiteId,
+  query: string,
+  label: string,
+  budget: PriceWindow | null = null,
+): PurchaseLink {
+  const site = SEARCH_SITES[siteId];
+  const { url, budgetApplied } = buildSearchUrl(site, query, budget);
+  return { type: "search", url, label, site: site.name, query, budgetApplied, affiliate: false };
 }
 
-export type PurchaseLink = { type: LinkType; url: string; label: string };
+/** 검색 결과 주소만 필요할 때 (선물 종류·상품의 대표 검색어, 예산 없음) */
+export function getSearchUrl(target: Pick<Product | Gift, "searchKeyword" | "searchSite">): string {
+  return getSearchLink(target.searchSite, target.searchKeyword, "").url;
+}
+
+function siteNameOf(url: string): string {
+  const host = new URL(url).hostname;
+  if (host === "gift.kakao.com") return "카카오 선물하기";
+  if (host.endsWith("danawa.com")) return "다나와";
+  return host.replace(/^www\./, "");
+}
 
 /**
- * 상품의 구매 연결 링크. 판매 페이지 → 정확한 가격 비교 페이지 → 검색 결과 순으로 있는 것을 모두 돌려준다.
- * 검색 결과는 "이 상품 검색하기"로만 표시한다.
+ * 상품의 구매 연결 링크. 판매 페이지 → 같은 모델의 가격 비교 페이지 → 검색 결과 순.
+ * 검색 결과는 "이 상품 검색하기"로만 표시하고, 검색어는 브랜드 + 모델명 + 옵션이다.
  */
-export function getProductLinks(product: Product): PurchaseLink[] {
+export function getProductLinks(product: Product, budget: PriceWindow | null = null): PurchaseLink[] {
   const links: PurchaseLink[] = [];
   const seller = getKakaoGiftUrl(product);
-  if (seller) links.push({ type: "seller", url: seller, label: "판매처 보기" });
+  if (seller) links.push({ type: "seller", url: seller, label: "판매 페이지 보기", site: "카카오 선물하기", budgetApplied: false, affiliate: false });
   const official = getOfficialUrl(product);
-  if (official) links.push({ type: "seller", url: official, label: "공식몰에서 보기" });
-  if (product.priceCompareUrl) links.push({ type: "price-compare", url: product.priceCompareUrl, label: "가격 비교하기" });
-  links.push({ type: "search", url: getSearchUrl(product), label: "이 상품 검색하기" });
+  if (official) links.push({ type: "seller", url: official, label: "공식몰 상품 페이지", site: siteNameOf(official), budgetApplied: false, affiliate: false });
+  if (product.priceCompareUrl) {
+    links.push({ type: "price-compare", url: product.priceCompareUrl, label: "이 모델 가격 비교", site: siteNameOf(product.priceCompareUrl), budgetApplied: false, affiliate: false });
+  }
+  links.push(getSearchLink(product.searchSite, product.searchKeyword, "이 상품 검색하기", budget));
   return links;
 }
 
-/** 선물 아이디어의 연결 링크: 같은 종류의 상품 검색 결과 */
+/** 선물 종류의 검색 링크: 검색어마다 하나씩 (예: 선크림, 립밤). 예산은 가격 필터가 확인된 검색처에만 넘긴다 */
+export function getIdeaLinks(gift: Gift, budget: PriceWindow | null = null): PurchaseLink[] {
+  return gift.searchTerms.map((term) => getSearchLink(gift.searchSite, term, `‘${term}’ 검색`, budget));
+}
+
+/** 선물 아이디어의 대표 연결 링크: 첫 검색어의 검색 결과 (찜·비교에서 사용) */
 export function getIdeaLink(gift: Gift): PurchaseLink {
-  return { type: "search", url: getSearchUrl(gift), label: "이 종류 상품 찾기" };
+  return { ...getIdeaLinks(gift)[0], label: "이 종류 상품 찾기" };
+}
+
+/**
+ * 카드의 대표 구매 연결. 정확한 상품을 확인한 경우(판매 페이지·같은 모델 가격 비교) 그 페이지를 먼저 쓰고,
+ * 없으면 선물 종류 검색으로 연결한다. products는 예산과 겹치는 상품만, 확인된 상품이 앞에 오도록 정렬된 목록이다.
+ */
+export function getPrimaryLink(
+  gift: Gift,
+  products: Product[],
+  budget: PriceWindow | null,
+): { link: PurchaseLink; name: string; product: Product | null } {
+  for (const product of products) {
+    if (!isVerified(product)) continue;
+    const exact = getProductLinks(product, budget).find((l) => l.type !== "search");
+    if (exact) {
+      return { link: exact, name: [product.brand, product.model, product.color].filter(Boolean).join(" "), product };
+    }
+  }
+  const search = getIdeaLinks(gift, budget)[0];
+  return { link: { ...search, label: `${search.site}에서 찾기` }, name: gift.name, product: null };
 }
 
 type PriceWindow = { min: number; max: number; label?: string };
@@ -1890,11 +2077,26 @@ export function matchesInterests(gift: Gift, interests: readonly Interest[]): bo
   return interests.length === 0 || gift.interests.some((interest) => interests.includes(interest));
 }
 
-/** 제외 조건을 통과하는지. unknown은 확정하지 않고 남긴다 (화면에서 확인 필요로 표시) */
+/**
+ * 제외 조건을 통과하는지.
+ * - 향 제품 제외: 향 있음(yes)과 향 불확실(unknown)을 모두 뺀다. 향 없음(no)이 확인된 선물만 통과한다.
+ *   불확실한 선물은 기본 추천·대안에 넣지 않고 ‘향 여부 확인이 필요한 선물’(scentCheck)로 따로 보여준다.
+ * - 사이즈 선택 없는 선물: 사이즈가 필요한(required) 선물만 뺀다. 불확실(unknown)은 남기고 ‘확인 필요’로 알린다.
+ */
 export function passesExclusions(gift: Gift, conditions: Pick<Conditions, "excludeScent" | "excludeSize">): boolean {
-  if (conditions.excludeScent && gift.scent === "yes") return false;
+  if (conditions.excludeScent && gift.scent !== "no") return false;
   if (conditions.excludeSize && gift.size === "required") return false;
   return true;
+}
+
+/** 향 여부만 불확실해서 빠진 선물인지 (사이즈 제외 조건은 통과) */
+function needsScentCheck(gift: Gift, conditions: Pick<Conditions, "excludeScent" | "excludeSize">): boolean {
+  return conditions.excludeScent && gift.scent === "unknown" && !(conditions.excludeSize && gift.size === "required");
+}
+
+/** 향 없음이 근거와 함께 확인된 상품만 (선물 종류의 향 여부는 바꾸지 않는다) */
+export function confirmedScentFreeProducts(products: Product[]): Product[] {
+  return products.filter((product) => product.scent === "no" && Boolean(product.scentSource));
 }
 
 /** 사이즈나 향 취향을 알아야 고를 수 있는 선물 */
@@ -1956,7 +2158,7 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
         : "향 취향을 알아야 고를 수 있어 순위를 낮췄어요.",
     );
   }
-  if (conditions.excludeScent && gift.scent === "unknown") cautions.push("향이 있는지는 제품마다 달라요. 구매 전 확인해 주세요.");
+  if (conditions.excludeScent && gift.scent === "unknown") cautions.push("향이 있는지는 제품마다 달라요. 무향인지 구매 전 확인해 주세요.");
   if (conditions.excludeSize && gift.size === "unknown") cautions.push("사이즈 선택이 필요한지는 제품마다 달라요.");
 
   const productRank = (product: Product) => {
@@ -1974,11 +2176,31 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
   const featuredProduct =
     products.find((product) => product.image && (!budget || productBudgetFit(product, budget) === "fit")) ?? null;
 
+  // 이번 조건에서 추천한 이유: 실제로 일치한 것만, 맞춤 문구는 그 관계·목적이 일치할 때만
+  const noteFor = (match: (note: ContextNote) => boolean) => gift.contextNotes.find(match)?.text;
+  const fitReasons: string[] = [];
+  if (relationOk) {
+    const note = noteFor((n) => n.relation === conditions.relation && !n.occasion);
+    fitReasons.push(`${conditions.relation}에게 추천하는 선물로 분류돼 있어요.${note ? ` ${note}` : ""}`);
+  }
+  if (occasionOk) {
+    const note = noteFor((n) => n.occasion === conditions.occasion && !n.relation);
+    fitReasons.push(`${conditions.occasion} 선물로 분류돼 있어요.${note ? ` ${note}` : ""}`);
+  }
+  if (matchedInterests.length > 0) fitReasons.push(`관심사 ${matchedInterests.join("·")}와 관련된 선물이에요.`);
+  if (targetAge && ageFit === "match") fitReasons.push(`${targetAge} 추천 선물로 분류돼 있어요.`);
+  const word = budgetWord ?? "선택한 예산";
+  if (budgetFit === "fit") fitReasons.push(`참고 예산 전체가 ${word} 안에 있어요.`);
+  else if (budgetFit === "partial") fitReasons.push(`참고 예산 일부가 ${word}과 겹쳐요.`);
+
+  const primary = getPrimaryLink(gift, products, budget);
+
   return {
     gift,
     score: relevance.interests * 100 + relevance.rest + gift.popularity / 100,
     relevance,
     reason: gift.reason,
+    fitReasons,
     evidence,
     unmatchedConditions,
     budgetNote: budget ? budgetNoteFor(gift, budget, budgetWord) : null,
@@ -1988,6 +2210,10 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
     products,
     featuredProduct,
     ageFit,
+    primaryLink: primary.link,
+    primaryLinkName: primary.name,
+    searchLinks: getIdeaLinks(gift, budget),
+    scentFreeProducts: confirmedScentFreeProducts(products),
     cautions,
   };
 }
@@ -2099,10 +2325,14 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
   const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
 
   const categoryPool = GIFTS.filter((gift) => inCategory(gift, category));
-  const removedByScent = conditions.excludeScent ? categoryPool.filter((g) => g.scent === "yes").length : 0;
-  const removedBySize = conditions.excludeSize
-    ? categoryPool.filter((g) => g.size === "required" && !(conditions.excludeScent && g.scent === "yes")).length
-    : 0;
+  // 제외 조건으로 빠진 수: 카테고리·예산·관심사는 맞아 제외 조건이 없었다면 후보였을 선물만 센다
+  const relevant = categoryPool.filter(
+    (gift) => (!budget || giftBudgetFit(gift, budget) !== "none") && matchesInterests(gift, interests),
+  );
+  const scentOut = (g: Gift) => conditions.excludeScent && g.scent !== "no";
+  const removedByScent = relevant.filter(scentOut).length;
+  const scentUnknown = relevant.filter((g) => needsScentCheck(g, conditions)).length;
+  const removedBySize = conditions.excludeSize ? relevant.filter((g) => g.size === "required" && !scentOut(g)).length : 0;
   const filtered = categoryPool.filter((gift) => passesExclusions(gift, conditions));
   const inBudget = filtered.filter((gift) => !budget || giftBudgetFit(gift, budget) !== "none");
   const pool = inBudget.filter((gift) => matchesInterests(gift, interests));
@@ -2112,6 +2342,11 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
   const otherAgesAll = orderRecommendations(ranked.filter((item) => item.ageFit === "miss"));
   const primary = primaryAll.slice(0, count);
   const otherAges = otherAgesAll.slice(0, Math.max(count - primary.length, 0));
+  // 향 여부 확인이 필요한 선물: 향만 불확실하고 나머지 기준(카테고리·예산·관심사·사이즈 제외)은 기본 추천과 같음
+  const scentCheckAll = orderRecommendations(
+    relevant.filter((gift) => needsScentCheck(gift, conditions)).map((gift) => scoreGift(gift, conditions, budget)),
+    true,
+  );
 
   // 예산 변경 제안: 바꾼 예산에서 (카테고리·관심사·제외 조건을 유지한 채) 새 후보가 실제로 생길 때만
   const step = getBudgetStep(conditions);
@@ -2252,6 +2487,8 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
     primaryTotal: primaryAll.length,
     otherAges,
     otherAgesTotal: otherAgesAll.length,
+    scentCheck: scentCheckAll.slice(0, count),
+    scentCheckTotal: scentCheckAll.length,
     alternatives,
     budget,
     budgetStep,
@@ -2259,6 +2496,7 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
     diagnostics: {
       inCategory: categoryPool.length,
       removedByScent,
+      scentUnknown,
       removedBySize,
       outOfBudget: filtered.length - inBudget.length,
       removedByInterest: inBudget.length - pool.length,
@@ -2304,8 +2542,10 @@ export function describeShortage(conditions: Conditions, result: RecommendationR
     headline = `현재 등록된 선물 중 ${hardText}에 맞는 기본 추천은 ${result.primaryTotal}개예요.`;
   }
 
+  const scentKnown = d.removedByScent - d.scentUnknown;
   const reasons = [
-    d.removedByScent > 0 && `‘향 제품 제외’로 ${d.removedByScent}개가 빠졌어요.`,
+    scentKnown > 0 && `‘향 제품 제외’로 향이 있는 선물 ${scentKnown}개가 빠졌어요.`,
+    d.scentUnknown > 0 && `향 여부를 확인하지 못한 ${d.scentUnknown}개는 아래 ‘향 여부 확인이 필요한 선물’에 따로 모았어요.`,
     d.removedBySize > 0 && `‘사이즈 선택 없는 선물’로 ${d.removedBySize}개가 빠졌어요.`,
     d.outOfBudget > 0 &&
       budget &&
@@ -2315,6 +2555,32 @@ export function describeShortage(conditions: Conditions, result: RecommendationR
   ].filter((value): value is string => Boolean(value));
 
   return { headline, reasons };
+}
+
+/**
+ * 결과 상단의 ‘선택할 때 참고하세요’ 안내 (최대 2문장, 카드마다 반복하지 않음).
+ * 금액 통계·건강 효과·사회적 관행을 단정하지 않고, 확인할 점만 안내한다.
+ * 1) 관계별 안내 2) 결과에 사이즈가 필요한 선물이 있으면 사이즈 안내 3) 향 제품이 있으면 향 안내 순으로 고른다.
+ */
+const RELATION_TIPS: Partial<Record<Relation, string>> = {
+  직장동료: "받는 분이 부담스럽지 않은 가격대인지, 어떻게 전달할지도 함께 생각해 보세요.",
+  부모님: "평소 필요하다고 하셨던 물건인지, 쓰기 편한지, 취향에 맞는지 먼저 확인해 보세요.",
+  선생님: "학교·기관마다 선물 관련 규정이 있을 수 있으니 미리 확인해 보세요.",
+};
+
+export function getSelectionTips(conditions: Conditions, result: RecommendationResult): string[] {
+  const tips: string[] = [];
+  const relationTip = conditions.relation ? RELATION_TIPS[conditions.relation] : undefined;
+  if (relationTip) tips.push(relationTip);
+  const shown = [...result.primary, ...result.otherAges];
+  if (shown.some((item) => item.gift.size === "required")) {
+    tips.push("옷·신발·반지처럼 사이즈가 필요한 선물은 사이즈와 교환 가능 여부를 확인하세요.");
+  }
+  if (!conditions.excludeScent && shown.some((item) => item.gift.scent !== "no")) {
+    tips.push("향이 있을 수 있는 선물은 향 취향을 모르면 신중하게 고르세요. ‘향 제품 제외’로 뺄 수 있어요.");
+  }
+  if (tips.length === 0) tips.push("받는 분이 이미 가지고 있는 물건인지 확인해 보세요.");
+  return tips.slice(0, 2);
 }
 
 /**
