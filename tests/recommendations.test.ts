@@ -16,6 +16,7 @@ import {
   describeShortage,
   INTERESTS,
   CATEGORIES,
+  MIN_RESULTS,
   type Interest,
   type Recommendation,
   type RecommendationResult,
@@ -631,6 +632,35 @@ test("낮은 예산 대안: 조건 유지·중복 없음·현재 예산과 겹�
     }
   }
   assert.ok(seen > 0);
+});
+
+test("대안(낮은 예산 포함)은 카드 표시 수가 아니라 기본 추천 전체 후보 수(primaryTotal) < 4일 때만 만든다", () => {
+  let shown = 0;
+  let hidden = 0;
+  for (const category of CATEGORY_OPTIONS) {
+    for (const interest of [...INTERESTS, null]) {
+      for (const b of BUDGETS) {
+        const cond: Conditions = { ...friend, category, interests: interest ? [interest] : [], budgetId: b.id };
+        const label = `${category}/${interest}/${b.label}`;
+        // 표시 개수(count)를 1로 줄여도, 100으로 늘려도 후보 수와 대안 여부는 같다
+        const few = getRecommendations(cond, 1);
+        const many = getRecommendations(cond, 100);
+        assert.equal(few.primaryTotal, many.primaryTotal, label);
+        assert.deepEqual(
+          few.alternatives.map((a) => [a.id, a.total]),
+          many.alternatives.map((a) => [a.id, a.total]),
+          label,
+        );
+        if (many.primaryTotal >= MIN_RESULTS) {
+          assert.equal(many.alternatives.length, 0, `${label} 후보 ${many.primaryTotal}개인데 대안 표시`);
+          hidden++;
+        } else if (many.alternatives.some((a) => a.id === "lower-budget")) {
+          shown++;
+        }
+      }
+    }
+  }
+  assert.ok(shown > 0 && hidden > 0);
 });
 
 test("최대 예산을 넣은 20만원 초과에서도 낮은 예산 대안은 아래 구간을 제안한다", () => {
