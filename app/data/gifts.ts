@@ -1305,6 +1305,23 @@ const BASE_GIFTS: GiftSeed[] = [
     searchSite: "idus",
     findAt: FIND_CUSTOM,
   },
+  // ───────── 2026-11-30 추가: 독서 3~10만원 빈 조합 보강 (확인 상품은 price-compare-products.ts) ─────────
+  {
+    id: "book-stand",
+    name: "독서대",
+    emoji: "📖",
+    category: "취미",
+    subcategory: "도서",
+    // 참고 예산: 다나와 '독서대/PC받침대' 분류에서 확인한 거치형 독서대 판매가(18,900~58,006원, 2026-11-30)를 포함하는 범위
+    priceMin: 15000,
+    priceMax: 80000,
+    interests: ["독서"],
+    relations: ["친구", "형제자매", "부모님", "선생님"],
+    occasions: ["생일", "졸업", "감사"],
+    reason: "책을 펼쳐 세워 두고 읽을 수 있게 받쳐 주는 거치대예요.",
+    detail: "각도·높이 조절이 되는지, 주로 읽는 책 크기에 맞는지 확인하세요.",
+    searchSite: "danawa",
+  },
 ];
 
 /**
@@ -1340,6 +1357,11 @@ const IMAGE_FILES: Record<string, string> = {
 };
 
 // 실제 판매 중인 대표 제품 예시 (가격은 참고용 샘플 값, 확인된 가격 아님)
+// 예시라도 선물 종류와 같은 종류의 상품이어야 한다. 2026-11-30 점검에서 아래 예시는 뺐다 (docs/site-review-2026-11-30.md):
+// - 디퓨저: 양키캔들 자 캔들 미디엄 → 다나와 분류 '방향제 > 캔들/티라이트'의 병향초 (디퓨저 아님)
+// - 기계식 키보드: 로지텍 MX Keys S → 다나와 사양 '펜타그래프' (기계식 아님)
+// - 핸드드립 커피 세트: 보덤 샤모르 프렌치프레스 → 프렌치프레스는 드리퍼 방식이 아님
+// - 여행용 파우치: 이케아 스타크비크 여행용 파우치 → 이케아 한국 공식몰 검색 결과 0개 (실재 확인 불가)
 const PRODUCTS: Record<string, ProductSeed[]> = {
   earbuds: [
     { brand: "Apple", model: "에어팟 4", price: 199000 },
@@ -1373,18 +1395,15 @@ const PRODUCTS: Record<string, ProductSeed[]> = {
   ],
   diffuser: [
     { brand: "코코도르", model: "시그니처 디퓨저 200ml", price: 22000 },
-    { brand: "양키캔들", model: "자 캔들 미디엄", price: 39000 },
     { brand: "탬버린즈", model: "퍼퓸 디퓨저", price: 59000 },
   ],
   keyboard: [
-    { brand: "로지텍", model: "MX Keys S", price: 149000 },
     { brand: "키크론", model: "K2 무선 기계식 키보드", price: 109000 },
     { brand: "로지텍", model: "POP Keys", price: 99000 },
   ],
   coffee: [
     { brand: "하리오", model: "V60 드립 스타터 세트", price: 35000 },
     { brand: "칼리타", model: "웨이브 드리퍼 세트", price: 45000 },
-    { brand: "보덤", model: "샤모르 프렌치프레스 1L", price: 55000 },
   ],
   "game-card": [
     { brand: "닌텐도", model: "eShop 선불 카드 5만원권", price: 50000, priceRange: { min: 50000, max: 50000 } },
@@ -1409,7 +1428,6 @@ const PRODUCTS: Record<string, ProductSeed[]> = {
   "travel-pouch": [
     { brand: "무인양품", model: "트래블 파우치 세트", price: 29000 },
     { brand: "샘소나이트", model: "트래블 오거나이저 파우치", price: 45000 },
-    { brand: "이케아", model: "스타크비크 여행용 파우치", price: 15000 },
   ],
   cookware: [
     { brand: "테팔", model: "인덕션 티타늄 프라이팬 28cm", price: 59000 },
@@ -1491,6 +1509,7 @@ const GIFT_TRAITS: Record<string, { scent: ScentInfo; size: SizeInfo; checks: st
   "custom-illust": { scent: "no", size: "none", checks: ["원본 사진 해상도", "수정 횟수와 액자 포함 여부"] },
   "photo-book": { scent: "no", size: "none", checks: ["사진 장수", "표지 문구"] },
   "custom-ring": { scent: "no", size: "required", checks: ["반지 호수", "수작업 제작 기간"] },
+  "book-stand": { scent: "no", size: "none", checks: ["각도·높이 조절 여부", "주로 읽는 책 크기에 맞는지"] },
 };
 
 const PRICE_SPREAD = 0.15;
@@ -2502,6 +2521,34 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
       removedByInterest: inBudget.length - pool.length,
     },
   };
+}
+
+/** 찜·비교에서 쓰는, 현재 검색 조건 기준의 설명 */
+export type ConditionCheck = {
+  /** 이 조건에서 계산한 추천 정보 (추천 이유·예산 판정·구매 연결) */
+  recommendation: Recommendation;
+  /** 현재 조건에서 기본 추천에 들지 못하는 이유 (없으면 빈 배열) */
+  mismatches: string[];
+};
+
+/**
+ * 찜한 선물을 현재 검색 조건(결과 카테고리 필터 포함)에 비춰 설명한다. 기본 추천과 같은 규칙을 쓴다.
+ * 맞는 점은 recommendation.fitReasons, 기본 추천에서 빠지는 이유는 mismatches에 담는다.
+ */
+export function checkAgainstConditions(gift: Gift, conditions: Conditions): ConditionCheck {
+  const budget = resolveBudget(conditions);
+  const category = conditions.category === ANY_CATEGORY ? null : conditions.category;
+  const targetAge = conditions.age === ANY_AGE ? null : conditions.age;
+  const mismatches: string[] = [];
+  if (category && gift.category !== category) mismatches.push(`카테고리가 ${category}가 아니에요.`);
+  if (budget && giftBudgetFit(gift, budget) === "none") mismatches.push(`참고 예산(${formatPrice(gift)})이 선택한 예산(${budget.label}) 밖이에요.`);
+  if (!matchesInterests(gift, conditions.interests)) mismatches.push(`선택한 관심사(${conditions.interests.join("·")})와 일치하지 않아요.`);
+  if (conditions.excludeScent && gift.scent === "yes") mismatches.push("향이 있는 선물이라 ‘향 제품 제외’에 해당해요.");
+  if (conditions.excludeScent && gift.scent === "unknown") mismatches.push("향 여부가 확인되지 않아 ‘향 제품 제외’ 중에는 기본 추천에서 빠져요.");
+  if (conditions.excludeSize && gift.size === "required") mismatches.push("사이즈 선택이 필요해 ‘사이즈 선택 없는 선물’에 해당해요.");
+  if (targetAge && ageFitOf(gift, targetAge) === "miss") mismatches.push(`${targetAge} 추천 연령으로 등록되지 않은 선물이에요.`);
+  const recommendation = scoreGift(gift, conditions, budget);
+  return { recommendation, mismatches };
 }
 
 export type Shortage = {

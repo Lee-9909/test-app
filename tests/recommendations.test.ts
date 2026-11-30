@@ -6,6 +6,7 @@ import { SEARCH_SITES } from "../app/data/search-sites";
 import {
   BUDGETS,
   confirmedScentFreeProducts,
+  checkAgainstConditions,
   getIdeaLinks,
   getSelectionTips,
   CATEGORY_OPTIONS,
@@ -1084,4 +1085,70 @@ test("관심사 여러 개 선택: 하나 이상 일치하는 선물만, 관심�
   const none = getRecommendations({ ...cond, interests: [] }, 100);
   assert.ok(none.primaryTotal >= r.primaryTotal);
   assert.equal(none.diagnostics.removedByInterest, 0);
+});
+
+test("예시 상품은 선물 종류와 같은 종류여야 한다 (2026-11-30 점검에서 뺀 예시가 다시 들어오지 않음)", () => {
+  const productsOf = (id: string) => GIFTS.find((g) => g.id === id)!.products;
+  // 이름으로 종류를 확인할 수 있는 선물 종류는 상품명에 그 종류가 드러나야 한다
+  for (const p of productsOf("diffuser")) assert.match(p.model, /디퓨저/, `디퓨저에 ${p.brand} ${p.model}`);
+  for (const p of productsOf("coffee")) assert.match(p.model, /드립|드리퍼/, `핸드드립 세트에 ${p.brand} ${p.model}`);
+  // 종류가 다르다고 확인한 예시 (다나와 분류·사양, 공식몰 검색 근거는 gifts.ts 주석)
+  const rejected = [/자 ?캔들/, /MX Keys/i, /프렌치 ?프레스/, /스타크비크/];
+  for (const gift of GIFTS) {
+    for (const p of gift.products) {
+      for (const re of rejected) assert.doesNotMatch(`${p.brand} ${p.model}`, re, `${gift.id}: ${p.brand} ${p.model}`);
+    }
+  }
+});
+
+test("독서 보강: 독서대(확인 상품 3개)로 3만원 이하·3~5만원·5~10만원에 독서 후보가 생기고, 확인 상품 페이지로 연결", () => {
+  const stand = GIFTS.find((g) => g.id === "book-stand")!;
+  assert.deepEqual(stand.interests, ["독서"]);
+  const verified = stand.products.filter((p) => p.checkedAt);
+  assert.equal(verified.length, 3);
+  for (const p of verified) {
+    assert.match(p.priceCompareUrl!, /^https:\/\/prod\.danawa\.com\/info\/\?pcode=\d+$/);
+    assert.ok(p.source && /가격갱신일/.test(p.source), p.model);
+    assert.equal(p.image, undefined, "게시 근거가 없는 사진은 넣지 않음");
+  }
+  for (const id of ["under-3", "3-5", "5-10"]) {
+    const r = getRecommendations({ ...friend, interests: ["독서"], budgetId: id }, 100);
+    const card = r.primary.find((i) => i.gift.id === "book-stand");
+    assert.ok(card, `${id} 독서대 없음`);
+    assert.ok(r.primary.every((i) => i.gift.interests.includes("독서")), id);
+    // 그 예산에 든 확인 상품이 있으면 대표 연결은 그 상품의 가격 비교 페이지
+    const inBudget = verified.filter((p) => priceInBudget(p.price, budget(id)));
+    if (inBudget.length > 0) {
+      assert.equal(card.primaryLink.type, "price-compare", id);
+      assert.ok(inBudget.some((p) => p.priceCompareUrl === card.primaryLink.url), id);
+    }
+  }
+  // 10~20만원 독서는 여전히 보강이 필요 (거짓으로 채우지 않음)
+  const r20 = getRecommendations({ ...friend, interests: ["독서"], budgetId: "10-20" }, 100);
+  assert.ok(!ids(r20.primary).includes("book-stand"));
+});
+
+test("찜·비교의 현재 조건 비교: 맞지 않는 점이 없으면 기본 추천에 들고, 있으면 들지 않는다 (같은 규칙)", () => {
+  const conds: Conditions[] = [];
+  for (const b of BUDGETS) {
+    conds.push({ ...friend, budgetId: b.id });
+    conds.push({ ...EMPTY_CONDITIONS, relation: "부모님", occasion: "감사", budgetId: b.id, excludeScent: true, age: "50대 이상" });
+    conds.push({ ...friend, budgetId: b.id, interests: ["독서", "여행"], excludeSize: true, category: "취미" });
+  }
+  for (const cond of conds) {
+    const r = getRecommendations(cond, 1000);
+    const primaryIds = new Set(ids(r.primary));
+    for (const gift of GIFTS) {
+      const check = checkAgainstConditions(gift, cond);
+      const label = `${JSON.stringify([cond.relation, cond.budgetId, cond.interests, cond.excludeScent, cond.category])}/${gift.id}`;
+      assert.equal(check.mismatches.length === 0, primaryIds.has(gift.id), label);
+      if (primaryIds.has(gift.id)) {
+        const inResult = r.primary.find((i) => i.gift.id === gift.id)!;
+        assert.deepEqual(check.recommendation.fitReasons, inResult.fitReasons, label);
+        assert.equal(check.recommendation.primaryLink.url, inResult.primaryLink.url, label);
+      }
+      // 소개 문장은 추천 이유에 섞이지 않는다
+      assert.ok(!check.recommendation.fitReasons.includes(gift.reason), label);
+    }
+  }
 });

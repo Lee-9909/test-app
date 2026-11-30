@@ -23,9 +23,12 @@ import {
   RELATION_EMOJI,
   describeShortage,
   getSelectionTips,
+  checkAgainstConditions,
+  getPrimaryLink,
+  resolveBudget,
+  type ConditionCheck,
   findSavedItem,
   formatPrice,
-  getIdeaLink,
   getImageSourceUrl,
   getOfficialUrl,
   getProductLinks,
@@ -606,12 +609,13 @@ function FitReasons({ item, compact }: { item: Recommendation; compact: boolean 
 }
 
 /** 구매 연결 버튼이 어디로 가는지: 확인된 상품 페이지인지, 검색 결과인지, 예산이 적용됐는지 */
-function LinkNote({ link }: { link: PurchaseLink }) {
+function LinkNote({ link, name }: { link: PurchaseLink; name?: string }) {
+  const target = name ? ` · ${name}` : "";
   const text =
     link.type === "seller"
-      ? `${link.site} 상품 페이지 (확인한 상품)`
+      ? `${link.site} 상품 페이지 (확인한 상품)${target}`
       : link.type === "price-compare"
-        ? `${link.site} 같은 모델 가격 비교 페이지`
+        ? `${link.site} 같은 모델 가격 비교 페이지${target}`
         : link.budgetApplied
           ? `${link.site} 검색 결과 · ‘${link.query}’ · 예산 범위 적용`
           : `${link.site} 검색 결과 · ‘${link.query}’ · 예산 미적용, 가격은 다시 확인해 주세요`;
@@ -777,7 +781,7 @@ function IdeaCard({
             {open ? "접기 ▴" : "자세히 보기 ▾"}
           </button>
         </div>
-        <LinkNote link={primaryLink} />
+        <LinkNote link={primaryLink} name={primaryName} />
 
         {open && (
           <div id={detailsId} className="mt-4 space-y-3 rounded-2xl bg-cream p-4">
@@ -1018,8 +1022,21 @@ function SavedPrice({ item }: { item: SavedItem }) {
   return <ProductPriceText product={item.product} />;
 }
 
-function savedLinks(item: SavedItem): PurchaseLink[] {
-  return item.kind === "idea" ? [getIdeaLink(item.gift)] : getProductLinks(item.product);
+/**
+ * 찜·비교의 구매 연결. 검색 조건이 있으면 그 예산으로 계산한 대표 연결(확인된 상품 페이지 → 종류 검색)을 쓰고,
+ * 없으면 예산 없이 같은 규칙으로 고른다. 브랜드 상품은 판매·가격 비교·검색 순.
+ */
+function savedLinks(
+  item: SavedItem,
+  check: (ConditionCheck & { conditions: Conditions }) | null,
+): { links: PurchaseLink[]; name: string } {
+  if (item.kind === "product") {
+    return { links: getProductLinks(item.product, check ? resolveBudget(check.conditions) : null), name: savedName(item) };
+  }
+  if (check) return { links: [check.recommendation.primaryLink], name: check.recommendation.primaryLinkName };
+  const verifiedFirst = [...item.gift.products].sort((a, b) => Number(isVerifiedProduct(b)) - Number(isVerifiedProduct(a)));
+  const primary = getPrimaryLink(item.gift, verifiedFirst, null);
+  return { links: [primary.link], name: primary.name };
 }
 
 function useEscape(active: boolean, onClose: () => void) {
@@ -1140,7 +1157,16 @@ function WishlistPanel({
   );
 }
 
-function CompareDialog({ items, onClose }: { items: SavedItem[]; onClose: () => void }) {
+function CompareDialog({
+  items,
+  conditions,
+  onClose,
+}: {
+  items: SavedItem[];
+  /** 마지막 검색 조건 (결과 카테고리 필터 포함). 검색 전이면 null */
+  conditions: Conditions | null;
+  onClose: () => void;
+}) {
   useEscape(true, onClose);
   const cols = items.length === 3 ? "md:grid-cols-3" : "md:grid-cols-2";
   return (
@@ -1169,11 +1195,10 @@ function CompareDialog({ items, onClose }: { items: SavedItem[]; onClose: () => 
           <div className={`grid gap-4 ${cols}`}>
             {items.map((item) => {
               const name = savedName(item);
-              // 브랜드 상품에 직접 확인한 추천 이유가 없으면 선물 종류의 공통 이유임을 밝힌다
-              const reason =
-                item.kind === "idea"
-                  ? item.gift.reason
-                  : item.product.recommendReason ?? `(${item.gift.name} 공통) ${item.gift.reason}`;
+              // 선물 소개는 조건과 무관한 설명. 브랜드 상품은 선물 종류의 소개임을 밝힌다
+              const intro = item.kind === "idea" ? item.gift.reason : `(${item.gift.name}) ${item.gift.reason}`;
+              const check = conditions ? { conditions, ...checkAgainstConditions(item.gift, conditions) } : null;
+              const saved = savedLinks(item, check);
               return (
                 <section
                   key={item.id}
@@ -1207,8 +1232,47 @@ function CompareDialog({ items, onClose }: { items: SavedItem[]; onClose: () => 
                       </dd>
                     </div>
                     <div>
-                      <dt className="font-semibold text-ink">추천 이유</dt>
-                      <dd className="text-sub">{reason}</dd>
+                      <dt className="font-semibold text-ink">선물 소개</dt>
+                      <dd className="text-sub">{intro}</dd>
+                    </div>
+                    {item.kind === "product" && item.product.recommendReason && (
+                      <div>
+                        <dt className="font-semibold text-ink">상품 메모</dt>
+                        <dd className="text-sub">{item.product.recommendReason}</dd>
+                      </div>
+                    )}
+                    <div data-testid="compare-condition">
+                      <dt className="font-semibold text-ink">지금 검색 조건과 비교</dt>
+                      {check ? (
+                        <dd className="text-sub">
+                          {check.mismatches.length === 0 ? (
+                            <p className="font-medium text-ink">현재 조건의 기본 추천 기준에 맞아요.</p>
+                          ) : (
+                            <ul className="space-y-0.5" data-testid="compare-mismatch">
+                              {check.mismatches.map((line) => (
+                                <li key={line} className="flex gap-1.5">
+                                  <span aria-hidden>⚠️</span>
+                                  {line}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                          {check.recommendation.fitReasons.length > 0 && (
+                            <ul className="mt-1 space-y-0.5">
+                              {check.recommendation.fitReasons.map((line) => (
+                                <li key={line} className="flex gap-1.5">
+                                  <span aria-hidden className="text-coral">
+                                    ✓
+                                  </span>
+                                  {line}
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </dd>
+                      ) : (
+                        <dd className="text-sub">조건을 골라 추천을 받으면, 그 조건과 맞는 점을 함께 보여드려요.</dd>
+                      )}
                     </div>
                     <div>
                       <dt className="font-semibold text-ink">확인할 점</dt>
@@ -1218,7 +1282,7 @@ function CompareDialog({ items, onClose }: { items: SavedItem[]; onClose: () => 
                     </div>
                   </dl>
                   <div className="mt-auto flex flex-col gap-2">
-                    {savedLinks(item).map((link, index) => (
+                    {saved.links.map((link, index) => (
                       <ExternalLink
                         key={link.url}
                         link={link}
@@ -1227,6 +1291,7 @@ function CompareDialog({ items, onClose }: { items: SavedItem[]; onClose: () => 
                         className="h-10 w-full"
                       />
                     ))}
+                    {saved.links[0] && <LinkNote link={saved.links[0]} name={saved.name} />}
                   </div>
                 </section>
               );
@@ -2215,7 +2280,7 @@ export default function Home() {
         />
       )}
       {compareOpen && compareItems.length >= 2 && (
-        <CompareDialog items={compareItems} onClose={() => setCompareOpen(false)} />
+        <CompareDialog items={compareItems} conditions={applied} onClose={() => setCompareOpen(false)} />
       )}
     </div>
   );
