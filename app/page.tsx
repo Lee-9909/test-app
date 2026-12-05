@@ -47,6 +47,17 @@ import {
   type Recommendation,
   type SavedItem,
 } from "./data/gifts";
+import {
+  CLUES,
+  CLUE_TEXT_MAX,
+  SUGGESTION_MAX,
+  clueLabel,
+  mergeClues,
+  parseClueText,
+  suggestionBlockedReason,
+  type ClueId,
+  type ClueParseResult,
+} from "./data/clues";
 import { AdUnit } from "./components/ad-unit";
 import { MAX_COMPARE, toggleCompareId } from "./lib/wishlist";
 import { useWishlist } from "./lib/use-wishlist";
@@ -752,11 +763,28 @@ function IdeaCard({
         </div>
         <div className="mt-1.5 flex min-h-6 flex-wrap items-center gap-1.5">
           <BudgetFitBadge fit={item.budgetFit} />
+          {item.matchedClues.length > 0 && (
+            <span
+              data-testid="matched-clue"
+              className="inline-flex rounded-full bg-coral px-2 py-0.5 text-[11px] font-semibold text-white"
+            >
+              단서 일치
+            </span>
+          )}
           <MatchedInterestChips item={item} />
           {item.cautions.length > 0 && (
             <span className="rounded-full bg-line/70 px-2 py-0.5 text-[11px] font-semibold text-sub">확인 필요</span>
           )}
         </div>
+        {item.clueReason && (
+          <p
+            data-testid="clue-reason"
+            className="mt-2.5 rounded-xl border border-coral/30 bg-blush/60 px-3 py-2 text-[13px] leading-5 text-ink"
+          >
+            <span className="mr-1 font-semibold text-coral-hover">💡 알려주신 단서</span>
+            {item.clueReason}
+          </p>
+        )}
         <p
           className={`mt-2.5 line-clamp-2 leading-6 ${
             featured ? "text-[15px] text-ink" : "min-h-[2lh] text-sm text-sub"
@@ -936,6 +964,176 @@ function Question({
         </p>
       )}
     </div>
+  );
+}
+
+/** 문장 입력에서 단서를 찾은 결과 (입력 문장은 이 브라우저 상태에만 둔다) */
+type ClueFeedback = ClueParseResult & { text: string };
+
+declare global {
+  interface Window {
+    gtag?: (...args: unknown[]) => void;
+  }
+}
+
+/**
+ * 인식하지 못한 표현 제안. 사용자가 보낼 내용을 확인하고 직접 누를 때만 Google 애널리틱스 이벤트로 보낸다.
+ * 입력 문장을 자동으로 보내지 않는다.
+ */
+function ClueSuggestion({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const [value, setValue] = useState(text.slice(0, SUGGESTION_MAX));
+  const [status, setStatus] = useState<"idle" | "sent" | "failed">("idle");
+  const blocked = suggestionBlockedReason(value);
+
+  if (status === "sent") {
+    return <p className="mt-1 text-xs text-sub">제안을 보냈어요. 단서 사전을 고칠 때 참고할게요.</p>;
+  }
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="mt-1 text-xs font-semibold text-coral-hover underline underline-offset-4"
+      >
+        이 표현을 단서 후보로 제안하기 (선택)
+      </button>
+    );
+  }
+  const send = () => {
+    if (blocked) return;
+    if (typeof window.gtag !== "function") {
+      setStatus("failed");
+      return;
+    }
+    window.gtag("event", "clue_suggestion", { phrase: value.trim() });
+    setStatus("sent");
+  };
+  return (
+    <div className="mt-2 rounded-xl border border-line bg-white p-3" data-testid="clue-suggestion">
+      <label htmlFor="clue-suggestion-text" className="text-xs font-semibold text-ink">
+        보낼 표현 (최대 {SUGGESTION_MAX}자, 수정 가능)
+      </label>
+      <input
+        id="clue-suggestion-text"
+        value={value}
+        maxLength={SUGGESTION_MAX}
+        autoComplete="off"
+        onChange={(event) => {
+          setValue(event.target.value);
+          setStatus("idle");
+        }}
+        className="mt-1 h-9 w-full rounded-lg border border-line px-3 text-sm"
+      />
+      <p className="mt-1 text-[11px] leading-4 text-sub/80">
+        ‘보내기’를 누르면 이 표현만 사이트 분석 도구(Google 애널리틱스)에 익명 이벤트로 보내요. 이름·연락처 같은 개인정보는 넣지 마세요.
+      </p>
+      {blocked && value.trim() && <p className="mt-1 text-xs text-coral-hover">{blocked}</p>}
+      {status === "failed" && <p className="mt-1 text-xs text-coral-hover">지금은 보낼 수 없어요. 광고·추적 차단 기능이 켜져 있을 수 있어요.</p>}
+      <div className="mt-2 flex gap-2">
+        <button
+          type="button"
+          onClick={send}
+          disabled={Boolean(blocked)}
+          className="h-8 rounded-full bg-ink px-3 text-xs font-semibold text-white disabled:opacity-40"
+        >
+          보내기
+        </button>
+        <button type="button" onClick={() => setOpen(false)} className="h-8 rounded-full px-3 text-xs text-sub hover:bg-line/50">
+          취소
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** 받는 분에 대해 아는 사실: 빠른 선택 버튼 + 짧은 문장 입력. 선택 사항이며 순서만 조정한다 */
+function ClueQuestion({
+  selected,
+  onToggle,
+  text,
+  onTextChange,
+  onRecognize,
+  feedback,
+}: {
+  selected: ClueId[];
+  onToggle: (id: ClueId) => void;
+  text: string;
+  onTextChange: (text: string) => void;
+  onRecognize: () => void;
+  feedback: ClueFeedback | null;
+}) {
+  return (
+    <Question
+      title="받는 분에 대해 아는 게 있나요?"
+      hint="선택 사항 · 고르지 않아도 검색할 수 있어요. 단서는 예산·관심사 조건 안에서 순서만 바꿔요"
+    >
+      {CLUES.map((clue) => (
+        <Pill
+          key={clue.id}
+          label={clue.label}
+          emoji={clue.emoji}
+          selected={selected.includes(clue.id)}
+          onClick={() => onToggle(clue.id)}
+        />
+      ))}
+      <div className="mt-1 w-full basis-full">
+        <label htmlFor="clue-text" className="text-[13px] font-semibold text-ink">
+          직접 적기 <span className="font-normal text-sub/80">(짧은 문장, 최대 {CLUE_TEXT_MAX}자)</span>
+        </label>
+        <div className="mt-1 flex gap-2">
+          <input
+            id="clue-text"
+            value={text}
+            maxLength={CLUE_TEXT_MAX}
+            autoComplete="off"
+            placeholder="예: 커피는 안 마시지만 최근 자취를 시작했어요"
+            onChange={(event) => onTextChange(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                onRecognize();
+              }
+            }}
+            className="h-10 min-w-0 flex-1 rounded-full border border-line bg-white px-4 text-sm placeholder:text-sub/60 focus:border-coral/60 focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={onRecognize}
+            disabled={!text.trim()}
+            className="h-10 shrink-0 rounded-full border border-coral/40 px-4 text-[13px] font-semibold text-coral-hover hover:bg-blush disabled:opacity-40"
+          >
+            단서 찾기
+          </button>
+        </div>
+        <p className="mt-1 text-[11px] leading-4 text-sub/80">
+          적은 문장은 이 브라우저 안에서 단서를 찾는 데만 쓰고, 저장하거나 서버·분석 도구로 보내지 않아요.
+        </p>
+        <div aria-live="polite" data-testid="clue-feedback">
+          {feedback && (
+            <div className="mt-2 space-y-1 text-[13px] leading-5 text-sub">
+              {feedback.recognized.length > 0 && (
+                <p>
+                  <span className="font-semibold text-ink">인식한 단서: </span>
+                  {feedback.recognized.map((id) => `‘${clueLabel(id)}’`).join(", ")}. 위 버튼에 선택했어요. 잘못 인식했다면 버튼을 눌러 해제하세요.
+                </p>
+              )}
+              {feedback.negated.length > 0 && (
+                <p>
+                  {feedback.negated.map((id) => `‘${clueLabel(id)}’`).join(", ")}: ‘안 ~해요’ 같은 부정 표현이라 반영하지 않았어요.
+                </p>
+              )}
+              {feedback.unrecognized && (
+                <div>
+                  <p>인식한 단서가 없어요. 위 버튼에서 골라 주세요.</p>
+                  <ClueSuggestion key={feedback.text} text={feedback.text} />
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+    </Question>
   );
 }
 
@@ -1338,6 +1536,9 @@ export default function Home() {
   const [compareSelection, setCompareSelection] = useState<string[]>([]);
   // "20만원 초과"에서만 보이는 최대 예산 입력 (만원 단위 문자열)
   const [maxBudgetInput, setMaxBudgetInput] = useState("");
+  // 받는 분 단서 문장 입력 (브라우저 상태에만 두고 조건·주소·저장소에 넣지 않는다)
+  const [clueText, setClueText] = useState("");
+  const [clueFeedback, setClueFeedback] = useState<ClueFeedback | null>(null);
   const maxBudgetError = conditions.budgetId === MAX_BUDGET_BUDGET_ID ? parseMaxBudget(maxBudgetInput).error : null;
 
   const wishlist = useWishlist();
@@ -1382,6 +1583,25 @@ export default function Home() {
       if (prev.interests.length >= MAX_INTERESTS) return prev;
       return { ...prev, interests: [...prev.interests, interest] };
     });
+  };
+
+  const toggleClue = (id: ClueId) => {
+    setConditions((prev) => ({
+      ...prev,
+      clues: prev.clues.includes(id) ? prev.clues.filter((c) => c !== id) : mergeClues(prev.clues, [id]),
+    }));
+  };
+
+  /** 적은 문장에서 단서를 찾아 버튼 선택에 합친다 (같은 단서는 한 번만). 합친 단서 목록을 돌려준다 */
+  const recognizeClueText = (): ClueId[] => {
+    const text = clueText.trim();
+    if (!text) return conditions.clues;
+    const parsed = parseClueText(text);
+    const merged = mergeClues(conditions.clues, parsed.recognized);
+    setConditions((prev) => ({ ...prev, clues: mergeClues(prev.clues, parsed.recognized) }));
+    setClueFeedback({ ...parsed, text });
+    setClueText("");
+    return merged;
   };
 
   const selectBudget = (budgetId: string) => {
@@ -1433,12 +1653,16 @@ export default function Home() {
       input?.focus({ preventScroll: true });
       return;
     }
-    runSearch({ ...conditions, maxBudget: max.value });
+    // 문장을 적고 ‘단서 찾기’ 없이 바로 제출해도 단서를 반영한다
+    const clues = recognizeClueText();
+    runSearch({ ...conditions, clues, maxBudget: max.value });
   };
 
   const handleReset = () => {
     setConditions(EMPTY_CONDITIONS);
     setMaxBudgetInput("");
+    setClueText("");
+    setClueFeedback(null);
     setSubmitted(null);
     setResultCategory(ANY_CATEGORY);
     setErrors({});
@@ -1454,7 +1678,7 @@ export default function Home() {
       setMaxBudgetInput(submitted.maxBudget ? String(submitted.maxBudget / 10000) : "");
     }
     const s = submitted;
-    if (s && (s.age !== ANY_AGE || s.interests.length > 0 || s.excludeScent || s.excludeSize)) {
+    if (s && (s.age !== ANY_AGE || s.interests.length > 0 || s.excludeScent || s.excludeSize || s.clues.length > 0)) {
       setAdvancedOpen(true);
     }
     scrollToId("recommend");
@@ -1485,6 +1709,7 @@ export default function Home() {
   const advancedCount =
     (conditions.age !== ANY_AGE ? 1 : 0) +
     conditions.interests.length +
+    conditions.clues.length +
     (conditions.excludeScent ? 1 : 0) +
     (conditions.excludeSize ? 1 : 0);
 
@@ -1525,7 +1750,10 @@ export default function Home() {
     (["relation", "occasion", "budgetId", "age", "unsureTaste", "excludeScent", "excludeSize"] as const).some(
       (key) => conditions[key] !== submitted[key],
     ) ||
-    (submitted !== null && conditions.interests.join(",") !== submitted.interests.join(","));
+    (submitted !== null && conditions.interests.join(",") !== submitted.interests.join(",")) ||
+    (submitted !== null && conditions.clues.join(",") !== submitted.clues.join(",")) ||
+    (submitted !== null && clueText.trim() !== "");
+  const unmatchedClues = results?.unmatchedClues ?? [];
   const removedByInterest = results?.diagnostics.removedByInterest ?? 0;
   // 기본 추천에서 실제로 지킨 조건 (관계·목적은 순서에만 반영)
   const primaryRule = submitted
@@ -1734,7 +1962,7 @@ export default function Home() {
                   <span>
                     조건 더 설정하기
                     <span className="ml-2 text-xs font-normal text-sub/80">
-                      연령대 · 관심사 · 제외 조건{advancedCount > 0 && ` (${advancedCount}개 선택됨)`}
+                      연령대 · 관심사 · 받는 분 단서 · 제외 조건{advancedCount > 0 && ` (${advancedCount}개 선택됨)`}
                     </span>
                   </span>
                   <span aria-hidden className={`text-sub transition-transform ${advancedOpen ? "rotate-180" : ""}`}>
@@ -1763,6 +1991,14 @@ export default function Home() {
                       />
                     ))}
                   </Question>
+                  <ClueQuestion
+                    selected={conditions.clues}
+                    onToggle={toggleClue}
+                    text={clueText}
+                    onTextChange={setClueText}
+                    onRecognize={recognizeClueText}
+                    feedback={clueFeedback}
+                  />
                   <Question title="제외 조건" hint="향 여부·사이즈 선택이 제품마다 다른 선물은 남기고 ‘확인 필요’로 알려드려요">
                     <Pill
                       label="향 제품 제외"
@@ -1824,7 +2060,26 @@ export default function Home() {
                       {label}
                     </span>
                   ))}
+                  {submitted.clues.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      data-testid="applied-clue"
+                      onClick={() => refine({ clues: submitted.clues.filter((c) => c !== id) })}
+                      aria-label={`단서 ‘${clueLabel(id)}’ 해제하고 다시 찾기`}
+                      className="rounded-full bg-blush px-2 py-0.5 font-medium text-ink hover:bg-coral/20"
+                    >
+                      단서 · {clueLabel(id)} <span aria-hidden>✕</span>
+                    </button>
+                  ))}
                 </p>
+                {submitted.clues.length > 0 && (
+                  <p className="text-xs leading-5 text-sub" data-testid="clue-note">
+                    단서는 예산·관심사·제외 조건에 맞는 후보 안에서 순서만 바꿔요.
+                    {unmatchedClues.length > 0 &&
+                      ` ${unmatchedClues.map((id) => `‘${clueLabel(id)}’`).join(", ")}와 연결된 선물은 이 조건에 없어서, 기존 조건에 맞는 선물을 그대로 보여드려요.`}
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
                   <span className="text-xs text-sub/80" id="quick-toggles-label">
                     결과에서 바로 켜고 끄기

@@ -2,6 +2,7 @@ import { KAKAO_PRODUCTS } from "./kakao-products";
 import { OFFICIAL_PRODUCTS } from "./official-products";
 import { PRICE_COMPARE_PRODUCTS } from "./price-compare-products";
 import { SEARCH_SITES, buildSearchUrl, type SearchSiteId } from "./search-sites";
+import { CLUE_INDEX, type ClueId, type GiftClue } from "./clues";
 
 export const AGES = ["10대", "20대", "30대", "40대", "50대", "60대 이상"] as const;
 /** 받는 분의 연령대 (추천 필터용). 50대·60대 이상은 "50대 이상"으로 묶는다 */
@@ -127,6 +128,11 @@ export type Gift = {
    * note의 relation/occasion은 반드시 이 선물의 relations/occasions에 있어야 한다 (테스트로 검사).
    */
   contextNotes: ContextNote[];
+  /**
+   * 이 선물을 고를 근거가 있는 단서 (GIFT_CLUES). 근거가 없는 단서는 연결하지 않는다.
+   * 단서는 순서만 조정하고 후보를 거르지 않는다.
+   */
+  clues: GiftClue[];
   detail: string;
   popularity: number;
   /** 대표 사진. 없으면 이모지 카드로 표시 */
@@ -288,6 +294,7 @@ type GiftSeed = Omit<
   | "searchTerms"
   | "searchSite"
   | "contextNotes"
+  | "clues"
 > & {
   popularity?: number;
   /** 이름에 여러 상품이 묶였거나 기호가 있으면 반드시 적는다 */
@@ -1520,6 +1527,35 @@ const GIFT_TRAITS: Record<string, { scent: ScentInfo; size: SizeInfo; checks: st
   "book-stand": { scent: "no", size: "none", checks: ["각도·높이 조절 여부", "주로 읽는 책 크기에 맞는지"] },
 };
 
+/**
+ * 선물 단서 연결 (단서 사전: clues.ts). 선물의 쓰임과 단서가 직접 이어질 때만 연결한다.
+ * - 집에서 커피를 내려요 → 핸드드립 세트만. 카페에 간다는 것만으로 드리퍼·원두를 쓴다고 보지 않는다.
+ * - 카페 가는 걸 좋아해요 → 음료를 담아 다니는 텀블러만. 집에서 커피를 내린다고 보지 않는다.
+ * - 아이폰을 써요 → 무선 충전 거치대만. 워치·이어폰을 원한다고 보지 않고, 맥세이프 호환은 확정하지 않는다.
+ *   (에어팟을 이미 가진 경우처럼 '이미 가진 물건'은 가점으로 쓰지 않는다: 사전에 없다)
+ * - 최근 자취를 시작했어요 → 새 살림에 매일 쓰는 주방 기본 도구 (프라이팬·식기·전기포트/토스터).
+ * - 컴퓨터를 오래 써요 → 매일 손이 닿는 키보드·마우스.
+ * reason은 단서와 선물의 쓰임을 잇는 한 문장이다 (테스트로 검사).
+ */
+const GIFT_CLUES: Record<string, GiftClue[]> = {
+  coffee: [{ id: "home-coffee", reason: "집에서 커피를 내린다고 하셔서 드립할 때 쓰는 도구를 골랐어요." }],
+  tumbler: [{ id: "cafe", reason: "카페에 자주 가신다고 하셔서 음료를 담아 들고 다닐 수 있는 컵을 골랐어요." }],
+  charger: [
+    {
+      id: "iphone",
+      reason: "아이폰을 쓴다고 하셔서 휴대폰을 올려 두면 충전되는 거치대를 골랐어요.",
+      caution: "무선 충전은 아이폰 8 이후 모델부터 지원해요. 맥세이프 자석 고정은 모델과 제품마다 달라 확인해 주세요.",
+    },
+  ],
+  cookware: [{ id: "new-home", reason: "최근 자취를 시작했다고 하셔서 혼자 요리할 때 매일 쓰는 프라이팬을 골랐어요." }],
+  tableware: [{ id: "new-home", reason: "최근 자취를 시작했다고 하셔서 새 집 식탁에서 매일 쓰는 그릇·수저를 골랐어요." }],
+  "kitchen-appliance": [
+    { id: "new-home", reason: "최근 자취를 시작했다고 하셔서 물을 끓이거나 빵을 굽는 주방 가전을 골랐어요." },
+  ],
+  keyboard: [{ id: "computer", reason: "컴퓨터를 오래 쓴다고 하셔서 매일 손이 닿는 키보드를 골랐어요." }],
+  "wireless-mouse": [{ id: "computer", reason: "컴퓨터를 오래 쓴다고 하셔서 매일 손에 쥐는 마우스를 골랐어요." }],
+};
+
 const PRICE_SPREAD = 0.15;
 
 function priceStep(price: number) {
@@ -1629,6 +1665,7 @@ export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => {
     scent: traits.scent,
     size: traits.size,
     checkPoints: traits.checks,
+    clues: GIFT_CLUES[gift.id] ?? [],
     products: dedupeModels(
       [
         // 직접 확인한 카카오 상품을 먼저 두고, 기존 대표 제품을 뒤에 붙인다
@@ -1677,6 +1714,8 @@ export type Conditions = {
   excludeScent: boolean;
   /** 사이즈 선택 없는 선물만 */
   excludeSize: boolean;
+  /** 받는 분에 대해 아는 사실(선물 단서). 순서만 조정하고 후보는 거르지 않는다. 입력 문장은 담지 않고 단서 ID만 둔다 */
+  clues: ClueId[];
 };
 
 export const EMPTY_CONDITIONS: Conditions = {
@@ -1690,6 +1729,7 @@ export const EMPTY_CONDITIONS: Conditions = {
   unsureTaste: false,
   excludeScent: false,
   excludeSize: false,
+  clues: [],
 };
 
 export type AgeFit = "match" | "common" | "miss";
@@ -1697,8 +1737,18 @@ export type AgeFit = "match" | "common" | "miss";
 /** fit = 가격(범위) 전체가 예산 안, partial = 일부만 예산 안, none = 예산 밖 */
 export type BudgetFit = "fit" | "partial" | "none";
 
-/** 정렬에 쓰는 관련성. interests = 선택 관심사와 일치한 수, rest = 관계·목적·연령대·취향 점수 */
-export type Relevance = { interests: number; rest: number };
+/**
+ * 정렬에 쓰는 관련성. interests = 선택 관심사와 일치한 수, rest = 관계·목적·연령대·취향 점수.
+ * weighted = 단서를 하나 이상 골랐을 때만 쓰는 가중 점수 (CLUE_WEIGHTS). 단서가 없으면 null이고 기존 정렬을 그대로 쓴다.
+ */
+export type Relevance = { interests: number; rest: number; weighted: number | null };
+
+/**
+ * 단서를 골랐을 때의 가중치 (멘토링 제안을 출발점으로 함): 일치한 단서당 +5, 관심사당 +3, 관계 +2, 목적 +1.
+ * 연령대(일치 +2, 공통 +1)와 취향 모름 감점(-6)은 기존 값을 그대로 더한다.
+ * 관심사는 이 점수 안에서 한 번만 센다 (기존 관심사 정렬 단계와 함께 쓰지 않아 이중 가산하지 않는다).
+ */
+export const CLUE_WEIGHTS = { clue: 5, interest: 3, relation: 2, occasion: 1 } as const;
 
 export type Recommendation = {
   gift: Gift;
@@ -1742,6 +1792,10 @@ export type Recommendation = {
   scentFreeProducts: Product[];
   /** 순위를 낮춘 이유나 추가로 확인할 점 */
   cautions: string[];
+  /** 고른 단서 중 이 선물에 실제로 연결된 단서 (없으면 빈 배열) */
+  matchedClues: ClueId[];
+  /** 단서가 실제로 일치했을 때만: 단서와 선물의 쓰임을 잇는 한 문장. 일치하지 않으면 null */
+  clueReason: string | null;
 };
 
 export type AlternativeId = "wider-budget" | "lower-budget" | "other-category";
@@ -1839,6 +1893,11 @@ export type RecommendationResult = {
    * 선택한 카테고리와 무관하게 나머지 조건(예산·관심사·연령대·제외)으로 전체 데이터에서 센다.
    */
   categoryCounts: Record<Category, number>;
+  /**
+   * 고른 단서 중 기본 추천·다른 연령대 후보 어디에도 연결된 선물이 없는 단서.
+   * 이때도 기존 조건에 맞는 후보는 그대로 보여주고, 단서가 일치했다고 표시하지 않는다.
+   */
+  unmatchedClues: ClueId[];
 };
 
 /** 기본 결과가 이 수보다 적으면 조건 넓히기를 제안한다 */
@@ -2152,7 +2211,19 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
     (occasionOk ? 2 : 0) +
     (targetAge ? (ageFit === "match" ? 2 : ageFit === "common" ? 1 : 0) : 0) -
     (tastePenalty ? UNSURE_TASTE_PENALTY : 0);
-  const relevance: Relevance = { interests: matchedInterests.length, rest };
+  // 단서: 고른 단서 중 이 선물에 근거와 함께 연결된 것만. 단서를 고르지 않았으면 가중 점수를 쓰지 않는다
+  const giftClues = gift.clues.filter((clue) => conditions.clues.includes(clue.id));
+  const matchedClues = giftClues.map((clue) => clue.id);
+  const weighted =
+    conditions.clues.length > 0
+      ? matchedClues.length * CLUE_WEIGHTS.clue +
+        matchedInterests.length * CLUE_WEIGHTS.interest +
+        (relationOk ? CLUE_WEIGHTS.relation : 0) +
+        (occasionOk ? CLUE_WEIGHTS.occasion : 0) +
+        (targetAge ? (ageFit === "match" ? 2 : ageFit === "common" ? 1 : 0) : 0) -
+        (tastePenalty ? UNSURE_TASTE_PENALTY : 0)
+      : null;
+  const relevance: Relevance = { interests: matchedInterests.length, rest, weighted };
 
   const matchedConditions = [
     relationOk && conditions.relation,
@@ -2170,6 +2241,7 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
   if (occasionOk) evidence.push(`목적: ${conditions.occasion} 선물로 분류돼 있어요.`);
   if (targetAge && ageFit === "match") evidence.push(`연령대: ${targetAge} 추천 선물로 분류돼 있어요.`);
   if (targetAge && ageFit === "common") evidence.push("연령대: 연령 구분 없이 추천하는 공통 선물이에요.");
+  for (const id of matchedClues) evidence.push(`단서 ‘${CLUE_INDEX[id].label}’: 이 선물에 연결된 단서예요.`);
 
   const unmatchedConditions = [
     conditions.relation && !relationOk && `관계 ${conditions.relation}`,
@@ -2187,6 +2259,7 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
   }
   if (conditions.excludeScent && gift.scent === "unknown") cautions.push("향이 있는지는 제품마다 달라요. 무향인지 구매 전 확인해 주세요.");
   if (conditions.excludeSize && gift.size === "unknown") cautions.push("사이즈 선택이 필요한지는 제품마다 달라요.");
+  for (const clue of giftClues) if (clue.caution) cautions.push(clue.caution);
 
   const productRank = (product: Product) => {
     const ages = productAges(product, gift);
@@ -2242,6 +2315,9 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
     searchLinks: getIdeaLinks(gift, budget),
     scentFreeProducts: confirmedScentFreeProducts(products),
     cautions,
+    matchedClues,
+    // 여러 단서가 일치해도 카드에는 한 문장만 (고른 단서의 사전 순서상 첫 단서)
+    clueReason: giftClues[0]?.reason ?? null,
   };
 }
 
@@ -2268,16 +2344,17 @@ function diversify(items: Recommendation[]): Recommendation[] {
  * 2) 예산 전체 적합(fit) → 일부만 적합(partial)
  * 3) 관심사 일치 개수 많은 순
  * 4) 관계·목적·연령대·취향 점수 높은 순
+ *    (단서를 하나 이상 골랐으면 3·4 대신 가중 점수 높은 순: 단서 +5, 관심사 +3, 관계 +2, 목적 +1, 연령대·취향은 기존 값.
+ *     단서를 고르지 않으면 기존 3·4를 그대로 써서 결과가 바뀌지 않는다)
  * 위 단계가 모두 같은 "동등한 관련성 그룹" 안에서만 인기도 → id 순으로 놓고 소분류를 섞는다.
  * id까지 비교하므로 같은 입력이면 항상 같은 순서가 나온다.
  */
 function tierOf(item: Recommendation, separateAgeMiss: boolean): number[] {
-  return [
-    separateAgeMiss && item.ageFit === "miss" ? 1 : 0,
-    item.budgetFit === "partial" ? 1 : 0,
-    -item.relevance.interests,
-    -item.relevance.rest,
-  ];
+  const head = [separateAgeMiss && item.ageFit === "miss" ? 1 : 0, item.budgetFit === "partial" ? 1 : 0];
+  // 단서를 골랐으면 같은 예산 적합도 안에서 가중 점수(단서·관심사·관계·목적·연령대·취향)로 정렬한다.
+  // 관심사는 가중 점수 안에서만 세고 별도 단계로 다시 비교하지 않는다.
+  if (item.relevance.weighted !== null) return [...head, -item.relevance.weighted];
+  return [...head, -item.relevance.interests, -item.relevance.rest];
 }
 
 function compareTier(a: number[], b: number[]): number {
@@ -2520,6 +2597,7 @@ export function getRecommendations(conditions: Conditions, count = 6): Recommend
     budget,
     budgetStep,
     categoryCounts,
+    unmatchedClues: conditions.clues.filter((id) => !ranked.some((item) => item.matchedClues.includes(id))),
     diagnostics: {
       inCategory: categoryPool.length,
       removedByScent,
