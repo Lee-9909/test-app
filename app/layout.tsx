@@ -21,6 +21,15 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: SITE_TITLE,
   description: SITE_DESCRIPTION,
+  // 카카오톡·메신저 등에 링크를 붙였을 때 보이는 미리보기 (이미지는 app/opengraph-image.png)
+  openGraph: {
+    type: "website",
+    siteName: SITE_NAME,
+    locale: "ko_KR",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+  },
+  twitter: { card: "summary_large_image", title: SITE_TITLE, description: SITE_DESCRIPTION },
   alternates: {
     canonical: "/",
     types: { "application/rss+xml": [{ url: "/rss.xml", title: SITE_NAME }] },

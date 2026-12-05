@@ -1956,7 +1956,7 @@ export default function Home() {
                   onClick={() => setAdvancedOpen((v) => !v)}
                   aria-expanded={advancedOpen}
                   aria-controls="advanced-conditions"
-                  className="flex w-full items-center justify-between rounded-xl px-1 py-1 text-left text-[15px] font-semibold text-ink"
+                  className="flex min-h-11 w-full items-center justify-between rounded-xl px-1 py-1 text-left text-[15px] font-semibold text-ink"
                 >
                   <span>
                     조건 더 설정하기
