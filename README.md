@@ -1,36 +1,48 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# GiftFinder
 
-## Getting Started
+누구에게, 어떤 날, 얼마 정도인지만 고르면 어울리는 선물과 추천 이유, 살 수 있는 곳까지 알려 주는 선물 추천 사이트
 
-First, run the development server:
+**사이트 주소** https://www.giftfinder.kr
+
+![GiftFinder 첫 화면](public/readme.png)
+
+## 만든 이유
+
+선물을 고를 때마다 "무엇을 사야 할지", "예산 안에서 고를 수 있는지", "어디서 사야 하는지"를 따로 찾아봐야 해서 번거로웠습니다. 받는 사람과 상황만 고르면 예산에 맞는 후보를 이유와 함께 보여 주고, 바로 구매 페이지로 이어지는 사이트를 만들고 싶었습니다.
+
+## 주요 기능
+
+- **조건으로 추천받기**: 관계(친구·연인·부모님·형제자매·직장동료·선생님), 목적(생일·기념일·감사·졸업·집들이·크리스마스), 예산(3만원 이하 ~ 20만원 초과)을 고르면 예산 범위 안의 선물만 추천합니다.
+- **조건 더 설정하기**: 연령대와 관심사(패션·게임·운동·음악·IT·독서·여행·요리·뷰티)를 고르면 관심사에 맞는 선물이 먼저 나옵니다.
+- **선물 단서**: "집에서 커피를 내려 마셔요"처럼 짧게 쓰거나 버튼을 누르면 관련 선물이 위로 올라가고, 단서가 맞은 카드에만 추천 이유가 붙습니다. "커피 안 마셔요" 같은 부정 표현도 구분합니다. 외부 AI 없이 자체 단서 사전으로 동작합니다.
+- **결과에서 바로 거르기**: 향 제품 제외, 사이즈 선택 없는 선물, 취향을 잘 모르겠어요
+- **결과가 없을 때 대안 제시**: 왜 없는지 알려 주고, 예산을 바꾸면 나오는 후보 수를 버튼으로 보여 줍니다.
+- **찜하고 비교**: 마음에 드는 선물을 찜해 두고, 나란히 놓고 조건과 구매 링크를 비교합니다.
+- **구매 연결**: 다나와 가격 비교, 교보문고, 무신사, 올리브영, 29CM, 카카오 등으로 연결합니다. 가격을 확인한 날짜를 함께 표시합니다.
+- **정직한 사진 표시**: 실제 모델 사진은 '실제 제품 사진', 선물 종류를 설명하는 사진은 '예시 이미지', 생성형 AI로 만든 사진은 'AI 생성 예시 이미지'로 구분합니다. 사진 출처와 라이선스는 [public/images/gifts/CREDITS.md](public/images/gifts/CREDITS.md)와 [public/images/products/CREDITS.md](public/images/products/CREDITS.md)에 기록했습니다.
+- **선물 아이디어 둘러보기·상황별 추천**: 처음 고르기 좋은 기본 선물 종류를 참고 예산과 함께 둘러보고, 생일·집들이 같은 상황 카드를 누르면 그 목적이 바로 선택됩니다.
+
+## 사용한 기술
+
+- Next.js 16, React 19, TypeScript
+- Tailwind CSS 4
+- Vercel (GitHub main 브랜치에 올리면 자동 배포)
+- Google 애널리틱스, 네이버 서치어드바이저, 사이트맵·RSS
+
+## 방문자 수
+
+기간: 2026년 11월 10일 ~ 12월 7일 (12월 7일 기준)
+
+| 네이버 클릭 | 구글 클릭 | GA 활성 사용자 |
+| :---: | :---: | :---: |
+| ○회 | ○회 | ○명 |
+
+세 숫자는 기준이 달라서 더하지 않습니다.
+
+## 직접 실행해 보기
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev     # http://localhost:3000
+npm test        # 추천 규칙 테스트
 ```
-
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
-
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
