@@ -1345,17 +1345,19 @@ const GIFTS_WITH_IMAGE = new Set([
   "coffee", "game-card", "massager", "wallet", "cosmetics", "travel-pouch", "cookware", "smartwatch",
   // 패션
   "knit", "coat", "sweatshirt", "pajama", "loafers", "slippers", "crossbody", "backpack",
-  "eco-bag", "jewelry", "muffler", "cap", "watch", "engraved-leather", "custom-ring",
+  "eco-bag", "jewelry", "muffler", "cap", "watch", "engraved-leather", "custom-ring", "shoulder-bag",
   // 뷰티
   "niche-perfume", "skincare-set", "premium-cream", "lip-sun", "body-set", "lip-makeup", "hair-dryer",
   // 리빙
   "candle", "tableware", "kitchen-appliance", "mood-light", "side-table", "bedding", "blanket", "custom-illust",
   // 디지털
   "instant-camera", "charger", "tablet",
+  // 무선 마우스: 선물 종류 예시 사진. 확인한 M171 블루의 실제 사진은 상품(products)에만 쓰고, 예산에 맞을 때 카드 대표 사진으로 우선한다
+  "wireless-mouse",
   // 건강
   "red-ginseng", "foot-massager", "massage-gun", "yoga-set",
   // 취미
-  "board-game", "turntable", "diy-kit", "photo-book",
+  "board-game", "turntable", "diy-kit", "photo-book", "book-stand",
 ]);
 
 /**

@@ -46,7 +46,16 @@
 | photo-book.jpg | [Black and white photo album, Rostov-on-Don, Russia.jpg](https://commons.wikimedia.org/wiki/File:Black_and_white_photo_album,_Rostov-on-Don,_Russia.jpg) | Vyacheslav Argenberg | CC BY 4.0 |
 | custom-ring.jpg | [Silver ring and spaghetti by ASQ.jpg](https://commons.wikimedia.org/wiki/File:Silver_ring_and_spaghetti_by_ASQ.jpg) | W.carter | CC BY 4.0 |
 
+| book-stand.jpg | [Bookstand with book.jpg](https://commons.wikimedia.org/wiki/File:Bookstand_with_book.jpg) | Yuyudevil | Public domain (PD-self, 작성자 본인 촬영·공개) · 2026-12-05 추가, 1280px 썸네일을 600×450으로 축소 |
+| wireless-mouse.jpg | [A black wireless computer mouse.jpg](https://commons.wikimedia.org/wiki/File:A_black_wireless_computer_mouse.jpg) | Pixloom | CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0) · 2026-12-05 추가, 600×450으로 축소. 브랜드 표시가 보이지 않는 사진 |
+| shoulder-bag.jpg | [Brown leather messenger bag filled with notebooks on a coffee table with couch and pillows in the background (26212677253).jpg](https://commons.wikimedia.org/wiki/File:Brown_leather_messenger_bag_filled_with_notebooks_on_a_coffee_table_with_couch_and_pillows_in_the_background_(26212677253).jpg) | Personal Creations | CC BY 2.0 (https://creativecommons.org/licenses/by/2.0, Flickr 라이선스 검토 통과) · 2026-12-05 추가, 가방 부분을 4:3으로 잘라 600×450으로 축소 |
+
+### 2026-12-05 추가 사진 선택 기록
+
+- book-stand: 거치형 독서대에 책을 펼쳐 둔 사진. 원본 설명에 한국에서 산 독서대라고 적혀 있으나 사진에 상표가 보이지 않아 선물 종류 예시로 씀. 장식 조각이 있는 나무 경전대 사진(File:'wooden Book reading stand.jpg)은 종류가 달라 쓰지 않음.
+- wireless-mouse: 상표 로고가 크게 보이는 사진(Rapoo, Logilink, Amazon Basics 등)은 특정 브랜드처럼 보여 쓰지 않음.
+- shoulder-bag: 11-16에 ‘장식이 강한 빈티지 가방’이라 사진을 뺀 기준에 맞춰, 장식 문양이 큰 가죽 가방(Les cuirs d'Agathe)·털 소재 토트백 대신 무늬 없는 검은 가죽 메신저(숄더)백을 고름.
+
 ## 사진 없음 (대체 화면 표시)
 
-- shoulder-bag (가죽 숄더백·토트백): 기존 사진이 장식이 강한 빈티지 가방이라 2026-11-16 제거. 사용 조건을 확인할 수 있는 기본형 데일리 가방 사진을 찾지 못함.
-- perfume-discovery (향수 디스커버리 세트): 적합한 사진을 찾지 못함.
+- perfume-discovery (향수 디스커버리 세트): 소용량 샘플 여러 개가 든 세트 사진을 찾지 못함 (2026-12-05 다시 찾음). 일반 향수병·장식용 유리병·브랜드명과 가격표가 보이는 매장 사진은 종류가 달라 쓰지 않음.
