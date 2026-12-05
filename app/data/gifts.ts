@@ -2318,7 +2318,11 @@ function scoreGift(gift: Gift, conditions: Conditions, budget: BudgetWindow | nu
   if (budgetFit === "fit") fitReasons.push(`참고 예산 전체가 ${word} 안에 있어요.`);
   else if (budgetFit === "partial") fitReasons.push(`참고 예산 일부가 ${word}과 겹쳐요.`);
 
-  const primary = getPrimaryLink(gift, products, budget);
+  // 카드 앞면에 대표 제품(사진·모델·가격)을 보여주면 구매 버튼도 같은 상품으로 연결한다.
+  // (예: 3만원 이하 무선 마우스는 M171 블루 사진을 보여주므로 버튼도 M171 페이지. 같은 예산의 M185로 보내지 않는다)
+  const primary = featuredProduct
+    ? getPrimaryLink(gift, [featuredProduct, ...products.filter((product) => product !== featuredProduct)], budget)
+    : getPrimaryLink(gift, products, budget);
 
   return {
     gift,

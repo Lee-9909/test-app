@@ -892,7 +892,6 @@ function AlternativeBody({
           {alternative.budgetOptions.map((option) => (
             <Pill
               key={option.budgetId}
-              size="sm"
               label={`예산을 ${withRo(option.label)} 바꾸기 · 새 후보 ${option.count}개${
                 option.otherAgeCount > 0 ? ` (다른 연령대 ${option.otherAgeCount}개 포함)` : ""
               }`}
@@ -2035,7 +2034,7 @@ export default function Home() {
                   <button
                     type="button"
                     onClick={handleReset}
-                    className="px-2 py-1 text-[13px] text-sub/80 underline-offset-4 transition-colors hover:text-ink hover:underline"
+                    className="inline-flex min-h-11 items-center px-3 text-[13px] text-sub/80 underline-offset-4 transition-colors hover:text-ink hover:underline"
                   >
                     모든 조건 초기화
                   </button>
