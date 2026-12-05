@@ -259,3 +259,17 @@ test("쇼핑몰 검색어: 모든 선물 종류에 하나씩, 기호 없이 구�
   }
   assert.equal(MARKET_QUERIES.coffee.query, "핸드드립 드리퍼 세트");
 });
+
+test("AI 생성 예시 이미지: 향수 디스커버리 세트 선물 종류에만, 상품 사진 필드는 그대로", () => {
+  const gift = GIFTS.find((g) => g.id === "perfume-discovery")!;
+  assert.equal(gift.image, "/images/gifts/perfume-discovery-ai.webp");
+  assert.equal(gift.imageType, "example");
+  assert.equal(gift.imageGenerated, true);
+  assert.equal(gift.imageAlt, "작은 향수 스프레이 다섯 개가 나란히 담긴 상자와 시향지");
+  for (const product of gift.products) {
+    assert.equal(product.image, undefined);
+    assert.equal(product.imageType, "none");
+  }
+  // 다른 선물 종류는 AI 생성 표시가 없다
+  for (const other of GIFTS.filter((g) => g.id !== gift.id)) assert.equal(other.imageGenerated, undefined, other.id);
+});

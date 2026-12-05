@@ -137,6 +137,10 @@ export type Gift = {
   popularity: number;
   /** 대표 사진. 없으면 이모지 카드로 표시 */
   image?: string;
+  /** 대표 사진의 대체 텍스트. 없으면 "{이름} 예시 이미지" */
+  imageAlt?: string;
+  /** 대표 사진이 생성형 AI로 만든 예시 이미지인지 (카드에 ‘AI 생성 예시 이미지’로 표시). 실제 상품 사진이 아니다 */
+  imageGenerated?: boolean;
   imageType: ImageType;
   scent: ScentInfo;
   size: SizeInfo;
@@ -284,6 +288,8 @@ type GiftSeed = Omit<
   Gift,
   | "kind"
   | "image"
+  | "imageAlt"
+  | "imageGenerated"
   | "imageType"
   | "scent"
   | "size"
@@ -1364,6 +1370,17 @@ const GIFTS_WITH_IMAGE = new Set([
  * 사진을 교체한 선물은 파일 이름을 바꿔 브라우저·CDN에 남은 예전 사진이 보이지 않게 한다.
  * (기본 파일 이름은 {id}.jpg)
  */
+/**
+ * 생성형 AI로 만든 선물 종류 예시 이미지 (public/images/gifts/, 600×450 WebP). 출처 기록: public/images/gifts/CREDITS.md
+ * 선물 종류를 설명하는 용도로만 쓰고, 특정 브랜드·모델 상품(products)의 사진으로 쓰지 않는다.
+ */
+const GENERATED_IMAGES: Record<string, { file: string; alt: string }> = {
+  "perfume-discovery": {
+    file: "perfume-discovery-ai.webp",
+    alt: "작은 향수 스프레이 다섯 개가 나란히 담긴 상자와 시향지",
+  },
+};
+
 const IMAGE_FILES: Record<string, string> = {
   coat: "coat-v2.jpg",
   slippers: "slippers-v2.jpg",
@@ -1650,7 +1667,12 @@ if (process.env.NODE_ENV !== "production") {
 
 export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => {
   const traits = GIFT_TRAITS[gift.id] ?? { scent: "unknown", size: "unknown", checks: [] };
-  const image = GIFTS_WITH_IMAGE.has(gift.id) ? `/images/gifts/${IMAGE_FILES[gift.id] ?? `${gift.id}.jpg`}` : undefined;
+  const generated = GENERATED_IMAGES[gift.id];
+  const image = generated
+    ? `/images/gifts/${generated.file}`
+    : GIFTS_WITH_IMAGE.has(gift.id)
+      ? `/images/gifts/${IMAGE_FILES[gift.id] ?? `${gift.id}.jpg`}`
+      : undefined;
   const searchTerms = gift.searchTerms ?? [gift.name];
   const searchSite = gift.searchSite ?? defaultSearchSite(gift);
   return {
@@ -1662,6 +1684,7 @@ export const GIFTS: Gift[] = BASE_GIFTS.map((gift) => {
     searchKeyword: searchTerms[0],
     searchSite,
     image,
+    ...(generated ? { imageAlt: generated.alt, imageGenerated: true } : {}),
     // 지금 연결된 사진은 모두 선물 종류를 보여주는 예시 사진 (public/images/gifts/CREDITS.md)
     imageType: image ? "example" : "none",
     scent: traits.scent,

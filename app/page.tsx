@@ -194,7 +194,7 @@ function GiftPhoto({ gift, className, sizes }: { gift: Gift; className: string; 
         <>
           <Image
             src={gift.image!}
-            alt={`${gift.name} 예시 이미지`}
+            alt={gift.imageAlt ?? `${gift.name} 예시 이미지`}
             fill
             sizes={sizes}
             className="object-cover"
@@ -202,7 +202,7 @@ function GiftPhoto({ gift, className, sizes }: { gift: Gift; className: string; 
           />
           {gift.imageType === "example" && (
             <span className="absolute bottom-2 left-2 rounded bg-black/55 px-1.5 py-px text-[10px] font-medium text-white">
-              예시 이미지
+              {gift.imageGenerated ? "AI 생성 예시 이미지" : "예시 이미지"}
             </span>
           )}
         </>
